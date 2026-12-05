@@ -275,7 +275,6 @@ select.in.sm{width:auto;max-width:62%;text-align:left}
   <nav aria-label="Sections">
     <a href="#today" data-tab="today"><svg class="ic" viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="3.5" width="15" height="17" rx="1.5"/><path d="M8 8h8" stroke-width="3" stroke-linecap="butt"/><path d="M8 12.5h8M8 16h5"/></svg>Today</a>
     <a href="#food" data-tab="food"><svg class="ic" viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3v6.5a2.5 2.5 0 005 0V3M9 3v18M17.5 21V3c-2.2 1.3-3.5 4-3.5 7.4 0 1.6 1.2 2.6 3.5 2.6"/></svg>Food</a>
-    <a href="#exercise" data-tab="exercise"><svg class="ic" viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 9.5v5M6.5 7v10M17.5 7v10M20.5 9.5v5M6.5 12h11"/></svg>Exercise</a>
     <a href="#advice" data-tab="advice"><svg class="ic" viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 18h5M10.5 21h3M12 3.5a5.8 5.8 0 00-3.4 10.5c.6.5.9 1.1.9 1.9h5c0-.8.3-1.4.9-1.9A5.8 5.8 0 0012 3.5z"/></svg>Advice</a>
     <a href="#progress" data-tab="progress"><svg class="ic" viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16M6.5 15.5l3.8-5 3.2 3 4.5-7"/></svg>Progress</a>
   </nav>
@@ -324,7 +323,6 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.42)}
 </style>
 <dialog id="sheet" class="sheet" aria-labelledby="sheetTitle"></dialog>
 <div id="toasts" role="status" aria-live="polite"></div>
-<datalist id="liftNames"></datalist>
 
 <script>
 'use strict';
@@ -333,7 +331,7 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.42)}
    Food composition: NEVO-online versie 2025/9.0, RIVM, Bilthoven (per 100 g), values unchanged.
    Our own additions: household portions, caffeine for coffee, tea, cola and energy drinks, search aliases.
    Reference intakes: Dietary Reference Intakes (US National Academies / Health Canada), adults.
-   Activity intensities: 2024 Adult Compendium of Physical Activities (MET values).
+   Energy use: Mifflin-St Jeor resting energy x 1.2, plus steps (stride from height, 0.5 kcal per kg per km).
 ------------------------------------------------------------------ */
 
 /* Nutrient vector layout, the same order as each record in foods.json */
@@ -435,128 +433,8 @@ function microTargets(sex, age) {
   return T;
 }
 
-/* How active a normal day is, not counting logged workouts */
-const ACTIVITY_LEVELS = [
-  ['sed', 'Mostly sitting', 1.2, 'Desk work, little walking'],
-  ['light', 'On your feet part of the day', 1.375, 'Teaching, shop work, regular walking'],
-  ['mod', 'On your feet most of the day', 1.55, 'Nursing, waiting tables, trades'],
-  ['high', 'Heavy physical work', 1.725, 'Construction, farming, removals'],
-];
 const KCAL_PER_KG = 7700;
 
-/* ---------------- Activities: [id, name, group, levels[[label, MET]], options] */
-const ACT_GROUPS = ['Walking & running', 'Cycling', 'Gym & conditioning', 'Swimming & water',
-  'Ball & racket sports', 'Combat & climbing', 'Dance', 'Winter & outdoor', 'Home & garden'];
-const WALK_SPEED = [[2.5, 2.3], [3.5, 2.8], [4.0, 3.0], [5.0, 3.8], [6.0, 4.8], [6.7, 5.5], [7.6, 7.0], [8.5, 8.5]];
-const RUN_SPEED = [[6.6, 6.5], [7.3, 7.8], [8.2, 8.5], [9.1, 9.0], [9.9, 9.3], [10.8, 10.5], [11.3, 11.0],
-  [12.1, 11.8], [12.9, 12.0], [13.8, 12.5], [14.5, 13.0], [16.1, 14.8], [17.7, 16.8], [19.3, 18.5]];
-const BIKE_SPEED = [[8.9, 3.5], [13, 4.0], [15.1, 5.8], [17.7, 6.8], [20.8, 8.0], [24.1, 10.0], [28.2, 12.0], [33, 16.8]];
-
-const ACTIVITIES = [
-  ['walk', 'Walking', 0, [['Slow, under 4 km/h', 2.8], ['Moderate, 4.5 to 5.5 km/h', 3.8], ['Brisk, 5.6 to 6.3 km/h', 4.8], ['Very brisk, 6.4 to 7 km/h', 5.5]], { speed: WALK_SPEED, def: 1 }],
-  ['dogwalk', 'Walking the dog', 0, [['', 3.0]], { dist: 1 }],
-  ['nordic', 'Nordic walking', 0, [['Moderate, 4 to 5.6 km/h', 4.3], ['Brisk, 5.8 to 7.1 km/h', 5.3], ['Fast, 7.2 to 8 km/h', 8.5]], { dist: 1 }],
-  ['hike', 'Hiking', 0, [['Gentle, fields and hills', 3.8], ['Normal pace, hilly', 5.3], ['Cross-country', 6.0], ['With a backpack', 7.0]], { dist: 1, def: 1 }],
-  ['stairs', 'Stair climbing', 0, [['Slow', 4.5], ['General', 6.8], ['Fast', 9.3]], { def: 1 }],
-  ['pram', 'Walking with a pram', 0, [['', 3.8]], { dist: 1 }],
-  ['run', 'Running', 0, [['Easy jog', 7.5], ['8 km/h', 8.5], ['9 km/h', 9.0], ['10 km/h', 9.3], ['11 km/h', 10.5], ['12 km/h', 11.8], ['13 km/h', 12.0], ['14.5 km/h', 13.0], ['16 km/h', 14.8]], { speed: RUN_SPEED, def: 3 }],
-  ['trail', 'Trail running', 0, [['', 9.3]], { dist: 1 }],
-
-  ['bike', 'Cycling', 1, [['Leisurely, under 16 km/h', 4.0], ['Commuting pace', 6.8], ['Moderate, 19 to 22 km/h', 8.0], ['Fast, 22 to 26 km/h', 10.0], ['Racing, 26 to 31 km/h', 12.0]], { speed: BIKE_SPEED, def: 1 }],
-  ['mtb', 'Mountain biking', 1, [['General', 8.5], ['Uphill, vigorous', 14.0]], { dist: 1 }],
-  ['ebike', 'E-bike', 1, [['High support', 4.0], ['Light support', 6.0], ['No support', 6.8]], { dist: 1, def: 1 }],
-  ['statbike', 'Exercise bike', 1, [['Light, 50 W', 4.0], ['Moderate, 90 to 100 W', 6.0], ['Hard, 126 to 150 W', 8.0], ['Very hard, 151 to 199 W', 10.3]], { def: 1 }],
-  ['spin', 'Spinning class', 1, [['', 9.0]]],
-
-  ['weights', 'Weight training', 2, [['General, 8 to 15 reps', 3.5], ['Squats and deadlifts', 5.0], ['Vigorous, powerlifting or bodybuilding', 6.0]], { lifts: 1, strength: 1 }],
-  ['bodyweight', 'Body-weight exercises', 2, [['General', 3.0], ['High intensity', 6.5]], { lifts: 1, strength: 1 }],
-  ['calis', 'Calisthenics', 2, [['Light: crunches, plank', 2.8], ['Moderate: push-ups, lunges', 3.8], ['Vigorous: pull-ups, burpees', 7.5]], { strength: 1, def: 1 }],
-  ['circuit', 'Circuit training', 2, [['Light', 3.5], ['Moderate', 5.0], ['Vigorous, minimal rest', 7.5]], { strength: 1, def: 1 }],
-  ['hiit', 'HIIT', 2, [['Moderate', 7.0], ['Vigorous: Tabata, burpees', 11.0]]],
-  ['kettlebell', 'Kettlebell swings', 2, [['', 9.8]], { strength: 1 }],
-  ['elliptical', 'Elliptical trainer', 2, [['Moderate', 5.0], ['Vigorous', 9.0]]],
-  ['rower', 'Rowing machine', 2, [['Moderate, under 100 W', 5.0], ['Vigorous, 100 to 149 W', 7.5], ['Very vigorous, 150 to 199 W', 11.0]], { dist: 1 }],
-  ['stairmachine', 'Stair machine', 2, [['', 9.3]]],
-  ['rope', 'Skipping rope', 2, [['Slow, under 100 skips a minute', 8.3], ['Moderate, 100 to 120', 11.8], ['Fast, 120 to 160', 12.3]]],
-  ['aerobics', 'Aerobics class', 2, [['Low impact', 4.8], ['General', 7.3], ['High impact', 8.0]], { def: 1 }],
-  ['stepaer', 'Step aerobics', 2, [['Low step', 5.5], ['Medium step', 7.3], ['High step', 9.0]], { def: 1 }],
-  ['zumba', 'Zumba', 2, [['', 6.5]]],
-  ['pilates', 'Pilates', 2, [['', 2.8]], { strength: 1 }],
-  ['yoga', 'Yoga', 2, [['Hatha or general', 2.3], ['Vinyasa', 2.7], ['Hot', 3.0], ['Sun salutations', 3.5], ['Power', 4.0]]],
-  ['stretch', 'Stretching', 2, [['', 2.3]]],
-  ['bootcamp', 'Boot camp', 2, [['', 5.0]], { strength: 1 }],
-  ['gym', 'Gym session, mixed', 2, [['', 5.5]]],
-  ['video', 'Workout video', 2, [['Light', 2.5], ['Moderate', 4.0], ['Vigorous', 6.0]], { def: 1 }],
-
-  ['swim', 'Swimming', 3, [['Leisurely', 6.0], ['Laps, freestyle, slow', 5.8], ['Laps, freestyle, medium', 8.0], ['Laps, freestyle, fast', 9.8], ['Breaststroke, easy', 5.3], ['Backstroke, easy', 4.8], ['Butterfly', 13.8]], { dist: 1 }],
-  ['aquafit', 'Water aerobics', 3, [['General', 5.5], ['High intensity', 7.5]]],
-  ['kayak', 'Kayaking', 3, [['', 5.0]], { dist: 1 }],
-  ['canoe', 'Canoeing or rowing', 3, [['Light, 3 to 6 km/h', 2.8], ['Moderate, 6.5 to 9.5 km/h', 5.8], ['Racing', 12.0]], { dist: 1, def: 1 }],
-  ['sup', 'Paddleboarding', 3, [['', 6.5]]],
-  ['surf', 'Surfing', 3, [['', 3.0]]],
-  ['snorkel', 'Snorkelling', 3, [['', 5.0]]],
-  ['scuba', 'Scuba diving', 3, [['', 7.0]]],
-  ['sail', 'Sailing', 3, [['', 3.0]]],
-  ['waterpolo', 'Water polo', 3, [['', 10.0]]],
-
-  ['football', 'Football', 4, [['Casual', 7.0], ['Competitive', 9.5]]],
-  ['futsal', 'Futsal', 4, [['', 7.8]]],
-  ['basketball', 'Basketball', 4, [['Shooting baskets', 5.0], ['General', 7.5], ['Game', 8.0]], { def: 1 }],
-  ['tennis', 'Tennis', 4, [['Doubles', 6.0], ['General', 6.8], ['Singles', 8.0]], { def: 1 }],
-  ['badminton', 'Badminton', 4, [['Social', 5.5], ['Competitive', 7.0], ['Match play', 9.0]]],
-  ['squash', 'Squash', 4, [['General', 7.3], ['Hard match', 12.0]]],
-  ['tabletennis', 'Table tennis', 4, [['', 4.0]]],
-  ['volleyball', 'Volleyball', 4, [['Recreational', 3.0], ['General', 4.0], ['Competitive', 6.0], ['Beach', 8.0]], { def: 1 }],
-  ['handball', 'Handball', 4, [['', 8.0]]],
-  ['hockey', 'Hockey', 4, [['Field', 7.8], ['Ice', 8.0], ['Ice, competitive', 10.0]]],
-  ['rugby', 'Rugby', 4, [['Touch', 6.3], ['Union, competitive', 8.3]]],
-  ['cricket', 'Cricket', 4, [['', 4.8]]],
-  ['golf', 'Golf', 4, [['With a cart', 3.5], ['Walking, carrying clubs', 4.3], ['Walking, pulling clubs', 4.5]], { def: 1 }],
-  ['baseball', 'Baseball or softball', 4, [['', 5.0]]],
-  ['bowling', 'Bowling', 4, [['', 3.8]]],
-  ['archery', 'Archery', 4, [['', 4.3]]],
-  ['fencing', 'Fencing', 4, [['', 6.0]]],
-  ['frisbee', 'Frisbee', 4, [['', 3.0]]],
-
-  ['boxing', 'Boxing', 5, [['Punching bag', 5.8], ['Sparring', 7.8], ['In the ring', 12.3]]],
-  ['kickboxing', 'Kickboxing', 5, [['', 7.3]]],
-  ['martial', 'Martial arts', 5, [['Slower pace, practice', 5.3], ['Moderate pace: judo, karate, taekwondo', 10.3]]],
-  ['wrestling', 'Wrestling', 5, [['', 6.0]]],
-  ['taichi', 'Tai chi', 5, [['', 3.3]]],
-  ['climb', 'Rock climbing', 5, [['Low to moderate difficulty', 5.8], ['High difficulty', 7.3], ['Bouldering', 8.8]], { strength: 1 }],
-
-  ['dance', 'Dancing', 6, [['Social or nightclub', 4.3], ['Salsa', 4.8], ['Ballet, modern or jazz class', 5.0], ['Folk', 5.0], ['Ballroom', 6.0], ['Flamenco', 8.5]]],
-
-  ['ski', 'Skiing, downhill', 7, [['Light', 4.3], ['Moderate', 6.3], ['Vigorous', 8.0]], { def: 1 }],
-  ['snowboard', 'Snowboarding', 7, [['', 7.5]]],
-  ['xcski', 'Cross-country skiing', 7, [['Slow', 6.8], ['Moderate', 8.5], ['Brisk', 11.3]], { dist: 1, def: 1 }],
-  ['iceskate', 'Ice skating', 7, [['Leisurely', 5.5], ['General', 7.0], ['Fast', 9.0]], { def: 1 }],
-  ['inline', 'Inline skating', 7, [['Recreational', 7.5], ['Training pace', 9.8]], { dist: 1 }],
-  ['skateboard', 'Skateboarding', 7, [['', 5.0]]],
-  ['snowshoe', 'Snowshoeing', 7, [['Moderate', 5.3], ['Vigorous', 10.0]]],
-  ['sled', 'Sledging', 7, [['', 7.0]]],
-  ['horse', 'Horse riding', 7, [['Walking', 3.8], ['General', 5.5], ['Trotting', 5.8], ['Canter or gallop', 7.3]], { def: 1 }],
-  ['trampoline', 'Trampolining', 7, [['', 6.3]]],
-
-  ['garden', 'Gardening', 8, [['General', 3.8], ['Raking', 4.0], ['Planting', 4.3], ['Weeding', 4.5], ['Digging', 5.0]]],
-  ['mow', 'Mowing the lawn', 8, [['Power mower', 5.0], ['Hand mower', 6.0]]],
-  ['clean', 'House cleaning', 8, [['Light tidying', 2.5], ['Vacuuming', 3.0], ['General', 3.3], ['Mopping, windows, heavy cleaning', 3.5]], { def: 2 }],
-  ['cook', 'Cooking and kitchen work', 8, [['', 3.3]]],
-  ['moving', 'Moving furniture and boxes', 8, [['On one level', 5.8], ['Up stairs', 9.0]]],
-  ['kids', 'Playing with children', 8, [['Moderate', 3.5], ['Vigorous', 5.8]]],
-  ['shovel', 'Shovelling snow', 8, [['Moderate', 5.3], ['Vigorous', 7.5]]],
-  ['wood', 'Chopping wood', 8, [['Moderate', 4.5], ['Vigorous', 6.5]]],
-  ['shopping', 'Food shopping', 8, [['', 3.3]]],
-].map(([id, name, group, levels, o]) => Object.assign({ id, name, group, levels }, o || {}));
-const ACT_BY_ID = {};
-ACTIVITIES.forEach(a => { ACT_BY_ID[a.id] = a; });
-
-const COMMON_LIFTS = ['Squat', 'Front squat', 'Deadlift', 'Romanian deadlift', 'Bench press', 'Incline bench press',
-  'Overhead press', 'Barbell row', 'Pull-up', 'Chin-up', 'Lat pulldown', 'Dumbbell press', 'Dumbbell row', 'Lunge',
-  'Leg press', 'Leg curl', 'Leg extension', 'Hip thrust', 'Calf raise', 'Biceps curl', 'Triceps extension', 'Dip',
-  'Push-up', 'Lateral raise', 'Face pull', 'Cable row', 'Plank'];
-
-/* Body measurements a person can log each day */
 const METRICS = [
   { k: 'w', n: 'Weight', u: 'kg', step: 0.1, min: 25, max: 400, d: 1 },
   { k: 'sleep', n: 'Sleep', u: 'h', step: 0.25, min: 0, max: 24, d: 1 },
@@ -800,33 +678,23 @@ function coverage(tot, i) { return tot.kcal > 0 ? Math.min(1, tot.cov[i] / tot.k
 function entryKcal(e) { const v = vec(e.v); return (isNaN(v[0]) ? 0 : v[0]) * (e.g || 0) / 100; }
 
 /* ---------------- exercise */
-function metFor(act, lv, min, km) {
-  if (!act) return null;
-  if (act.speed && km > 0 && min > 0) return Math.round(interp(act.speed, km / (min / 60)) * 10) / 10;
-  const L = act.levels[lv != null && act.levels[lv] ? lv : (act.def || 0)] || act.levels[0];
-  return L[1];
-}
-/* Energy above resting: what a workout adds to the day's budget */
-function exKcal(met, min, kg) { return Math.max(0, (met - 1) * kg * min / 60); }
-function sumEx(list) {
-  let min = 0, kcal = 0, modEq = 0, strength = false, n = 0;
-  if (list) {
-    for (const e of list) {
-      const m = e.min > 0 ? e.min : 0, met = e.met || 0;
-      min += m; kcal += e.kcal > 0 ? e.kcal : 0; n++;
-      if (met >= 6) modEq += 2 * m; else if (met >= 3) modEq += m;
-      const a = ACT_BY_ID[e.a];
-      if ((a && a.strength) || (e.lifts && e.lifts.length)) strength = true;
-    }
-  }
-  return { min, kcal, modEq, strength, n };
-}
-function est1rm(kg, reps) { return reps > 0 && kg > 0 ? kg * (1 + Math.min(reps, 12) / 30) : 0; }
-
 /* ---------------- targets */
 function ageOn(p, date) { return p && p.by ? clamp(+String(date).slice(0, 4) - p.by, 18, 110) : 30; }
 function bmrOf(sex, kg, cm, age) { return 10 * kg + 6.25 * cm - 5 * age + (sex === 'f' ? -161 : 5); }
-function actFactor(id) { const a = ACTIVITY_LEVELS.find(x => x[0] === id); return a ? a[2] : 1.375; }
+/* Energy use = resting energy (Mifflin-St Jeor) x 1.2 for a sitting day, plus what the day's steps add.
+   Steps are the only source of burned energy: stride = 0.415 x height (0.413 for women); walking costs about
+   0.5 kcal per kg per km above resting. */
+const BASE_PAL = 1.2;
+function actFactor() { return BASE_PAL; }
+function stepKcal(steps, kg, cm, sex) {
+  if (!(steps > 0) || !(kg > 0)) return 0;
+  const stride = (cm > 0 ? cm : 175) * (sex === 'f' ? 0.413 : 0.415) / 100;
+  return steps * stride / 1000 * kg * 0.5;
+}
+function dayBurn(day, kg, p) {
+  const steps = day && day.m && day.m.steps > 0 ? day.m.steps : 0;
+  return { steps, kcal: Math.round(stepKcal(steps, kg, p && p.cm, p && p.sex)), min: 0, modEq: 0, strength: false, n: 0 };
+}
 function energyPlan(p, kg, date) {
   const age = ageOn(p, date);
   const bmr = bmrOf(p.sex, kg, p.cm, age);
@@ -882,17 +750,14 @@ function nstat(a, tg) {
 }
 
 /* ---------------- windows over several days; getDay(date) returns that day's record or null */
+/* Steps over the last n days: only days with a step count are averaged */
 function activityWindow(getDay, end, n) {
-  let modEq = 0, sDays = 0, min = 0, kcal = 0, sessions = 0, last = null;
+  let steps = 0, days = 0;
   for (let i = 0; i < (n || 7); i++) {
     const day = getDay(addDays(end, -i));
-    if (!day || !day.ex || !day.ex.length) continue;
-    const s = sumEx(day.ex);
-    modEq += s.modEq; min += s.min; kcal += s.kcal; sessions += s.n;
-    if (s.strength) sDays++;
-    if (last === null) last = i;
+    if (day && day.m && day.m.steps > 0) { steps += day.m.steps; days++; }
   }
-  return { modEq, sDays, min, kcal, sessions, last };
+  return { steps, days, avg: days ? steps / days : 0 };
 }
 const LOGGED_KCAL = 600; /* a day counts as logged for averages once it holds this much food */
 function foodWindow(getDay, end, n) {
@@ -1014,14 +879,15 @@ function buildAdvice(ctx) {
   }
 
   /* energy */
-  const budget = T.kcal + (T.exAdd ? ctx.ex.kcal : 0);
+  const budget = T.kcal + ctx.ex.kcal;
   const left = budget - tot.kcal;
   if (tot.n > 0) {
     if (left < -0.1 * budget) {
-      const walk = Math.round(exKcal(4.8, 30, ctx.kg) / 10) * 10;
+      const p0 = ctx.profile || {};
+      const walk = Math.round(stepKcal(3500, ctx.kg, p0.cm, p0.sex) / 10) * 10;
       add(82, 'do', 'over', num(-left) + ' kcal over budget',
-        (ctx.isToday ? 'One day over changes little. ' : '') + 'A 30-minute brisk walk burns about ' + num(walk) +
-        ' kcal at your weight, and a lighter day tomorrow evens out the week.', [], 'exercise');
+        (ctx.isToday ? 'One day over changes little. ' : '') + 'A 30-minute walk, about 3,500 steps, burns about ' + num(walk) +
+        ' kcal at your weight, and a lighter day tomorrow evens out the week.', [], 'today');
     } else if (evening && tot.n >= 2 && tot.kcal < 0.6 * budget) {
       add(78, 'do', 'under', 'Only ' + pct(tot.kcal / budget) + ' of your energy target eaten',
         'Eating far below target costs muscle and makes tomorrow harder. Add a proper meal' +
@@ -1105,24 +971,15 @@ function buildAdvice(ctx) {
     }
   }
 
-  /* activity over the last seven days */
-  const wk = ctx.week;
-  if (wk) {
-    if (wk.sessions === 0) {
-      add(66, 'do', 'noact', 'No activity logged in the last 7 days',
-        'Adults do best with at least 150 minutes of moderate activity a week. Start with a 20-minute brisk walk today.', [], 'exercise');
-    } else if (wk.modEq < 150) {
-      const gap = 150 - wk.modEq;
-      add(60, 'do', 'act', num(gap) + ' active minutes to go this week',
-        num(wk.modEq) + ' of 150 minutes of moderate activity in the last 7 days; vigorous minutes count double. ' +
-        (gap <= 60 ? 'One brisk walk or an easy run closes it.' : 'Two or three 30-minute sessions close it.'), [], 'exercise');
+  /* steps over the last seven days */
+  const wk = ctx.week, goal = T.steps || 8000;
+  if (wk && wk.days >= 3) {
+    if (wk.avg < goal) {
+      add(56, 'do', 'steps', 'Steps: ' + num(Math.round(wk.avg / 100) * 100) + ' a day this week',
+        'Your goal is ' + num(goal) + '. Every 1,000 extra steps adds about ' + num(Math.round(stepKcal(1000, ctx.kg, (ctx.profile || {}).cm, (ctx.profile || {}).sex))) +
+        ' kcal to your budget. A walk after dinner is the easiest place to find them.', [], 'today');
     } else {
-      add(16, 'good', 'actok', wk.modEq >= 300 ? num(wk.modEq) + ' active minutes this week, double the guideline'
-        : 'Activity guideline met: ' + num(wk.modEq) + ' minutes this week', 'The guideline is 150 to 300 minutes of moderate activity a week.');
-    }
-    if (wk.sessions > 0 && wk.sDays < 2) {
-      add(48, 'do', 'strength', 'Strength training: ' + wk.sDays + ' of 2 days this week',
-        'Guidelines advise working all major muscle groups on at least 2 days a week.', [], 'exercise');
+      add(16, 'good', 'stepsok', 'Step goal met: ' + num(Math.round(wk.avg / 100) * 100) + ' a day this week', 'Steps are counted in your energy budget each day.');
     }
   }
 
@@ -1466,7 +1323,7 @@ function importData(o) {
 /* ------------------------------------------------------------------ food database (foods.json beside the page) */
 const FoodDB = { state: 'loading', items: [], byId: new Map(), staples: [] };
 function foodItem(r) {
-  return { id: r[0], n: r[1], g: r[2], v: r[3], ps: r[4] || '', ml: +r[5] || 0, alias: r[6] || '', eng: r[6] ? String(r[6]).split(' / ').pop() : '', staple: !!r[7], caf: !!r[8], low: null };
+  return { id: r[0], n: r[1], g: r[2], v: r[3], ps: r[4] || '', ml: +r[5] || 0, alias: r[6] || '', eng: r[6] ? String(r[6]).split(' / ').pop() : '', staple: !!r[7], caf: !!r[8], src: r[9] || 'nevo', low: null };
 }
 function setFoods(records) {
   FoodDB.items = records.map(foodItem);
@@ -1527,7 +1384,7 @@ function searchFoods(q, limit) {
       score += best;
     }
     if (!ok) continue;
-    score += it.custom ? 60 : it.staple ? 45 : 0;
+    score += it.custom ? 60 : it.staple ? 45 : it.src === 'off' ? -4 : 0;
     score -= Math.min(30, it.n.length / 5);
     res.push([score, it]);
   }
@@ -1536,7 +1393,7 @@ function searchFoods(q, limit) {
 }
 function findFood(id) {
   if (id == null) return null;
-  if (typeof id === 'string') return customItems().find(x => x.id === id) || null;
+  if (typeof id === 'string') { const c = customItems().find(x => x.id === id); if (c) return c; }
   return FoodDB.byId.get(id) || null;
 }
 /* The ways an amount of this food can be entered: household portions, millilitres for liquids, grams */
@@ -1643,7 +1500,7 @@ function buildDemo(today) {
     [[5519, 150], [2158, 150], [884, 150], [601, 10]],
   ];
   const S = [[[875, 150]], [[432, 20]], [[206, 25]], [[1502, 150]], [[27, 100], [3207, 40]], [[303, 100]], [[1932, 200]]];
-  const profile = { sex: 'm', by: +today.slice(0, 4) - 34, cm: 178, kg: 81.5, act: 'light', goal: 'lose', rate: 0.25, pkg: 1.6, fatPct: 30, exAdd: true };
+  const profile = { sex: 'm', by: +today.slice(0, 4) - 34, cm: 178, kg: 81.5, goal: 'lose', rate: 0.25, pkg: 1.6, fatPct: 30 };
   const days = {};
   const N = 28;
   for (let i = N - 1; i >= 0; i--) {
@@ -1662,19 +1519,6 @@ function buildDemo(today) {
       day.m.sleep = Math.round((6 + rnd() * 2.3) * 4) / 4;
       day.m.steps = 4500 + Math.round(rnd() * 75) * 100;
     }
-    const ex = (a, lv, min, km, extra) => {
-      const act = ACT_BY_ID[a];
-      const met = metFor(act, lv, min, km);
-      day.ex.push(Object.assign({ k: uid(), a, n: act.name, lv, min, met, kcal: Math.round(exKcal(met, min, kg)) }, km ? { km } : {}, extra || {}));
-    };
-    if (wd === 1 || wd === 5) { const km = 5 + Math.round(rnd() * 4) / 2; ex('run', 3, Math.round(km * (5.7 + rnd() * 0.5)), km); }
-    if (wd === 3) {
-      const wk = Math.floor((N - 1 - i) / 7);
-      ex('weights', 0, 50, 0, { lifts: [{ n: 'Squat', s: 4, r: 6, kg: 80 + wk * 2.5 }, { n: 'Bench press', s: 4, r: 6, kg: 60 + wk * 2.5 }, { n: 'Barbell row', s: 3, r: 8, kg: 55 + wk * 2.5 }] });
-    }
-    if (wd === 6 && i !== 0) ex('bike', 1, 60 + Math.round(rnd() * 4) * 10, 0);
-    if ((wd === 0 || wd === 2 || wd === 4) && rnd() < 0.7 && i !== 0) ex('walk', 2, 30 + Math.round(rnd() * 3) * 5, 0);
-    if (i === 0 && !day.ex.length) ex('walk', 2, 25, 0);
     days[d] = day;
   }
   return { profile, days };
@@ -1683,7 +1527,7 @@ function buildDemo(today) {
 /* ------------------------------------------------------------------ app state and shared interface pieces */
 const ui = { tab: 'today', date: todayStr(), today: todayStr(), range: 30, metric: 'w', lift: '', table: {}, moreBody: false,
   allNutr: false, deferred: false, weekKey: '', scrollTo: null, coach: null };
-const DAY_TABS = { today: 1, food: 1, exercise: 1, advice: 1 };
+const DAY_TABS = { today: 1, food: 1, advice: 1 };
 const TAB_TITLES = { progress: 'Progress', profile: 'Profile' };
 const PANELS = {};
 const Cap = { ask: null, images: false, save: null };   /* page capabilities, filled in when they answer */
@@ -1741,8 +1585,8 @@ function dayCtx(date) {
   const rec = latestMetric(getDay, 'w', date, 400);
   const kg = rec ? rec.v : (profile && profile.kg > 0 ? profile.kg : 75);
   const T = buildTargets(profile, kg, date);
-  const tot = sumFood(day.food), ex = sumEx(day.ex);
-  const budget = T.kcal + (T.exAdd ? ex.kcal : 0);
+  const tot = sumFood(day.food), ex = dayBurn(day, kg, profile);
+  const budget = T.kcal + ex.kcal;
   const now = new Date();
   return { date, day, profile, kg, T, tot, ex, budget, left: budget - tot.kcal, isToday: date === ui.today, hour: now.getHours() + now.getMinutes() / 60 };
 }
@@ -1964,7 +1808,7 @@ function factsLabel(c, full) {
       h('div', { class: 'eq' },
         h('div', null, 'Target', h('b', null, num(T.kcal))),
         h('div', null, 'Food', h('b', null, num(tot.kcal))),
-        h('div', null, T.exAdd ? 'Exercise' : 'Exercise, not added', h('b', null, (T.exAdd && c.ex.kcal > 0 ? '+' : '') + num(c.ex.kcal)))),
+        h('div', null, 'Steps', h('b', null, (c.ex.kcal > 0 ? '+' : '') + num(c.ex.kcal)))),
       h('div', { class: 'bar4' }));
   } else {
     kids.push(
@@ -2102,9 +1946,9 @@ function loggedSection(c) {
     h('button', { class: 'cell', type: 'button', on: { click: () => go('food') } },
       h('span', { class: 't' }, h('b', null, 'Food'), h('small', null, f.n ? f.n + ' ' + plural(f.n, 'item') + ' in ' + f.byMeal.filter(x => x > 0).length + ' ' + plural(f.byMeal.filter(x => x > 0).length, 'meal') : 'Nothing yet')),
       h('span', { class: 'v' }, h('b', null, num(f.kcal)), ' kcal'), h('span', { class: 'chev' }, icon('right', 16))),
-    h('button', { class: 'cell', type: 'button', on: { click: () => go('exercise') } },
-      h('span', { class: 't' }, h('b', null, 'Exercise'), h('small', null, e.n ? e.n + ' ' + plural(e.n, 'session') + ', ' + num(e.min) + ' min' : 'Nothing yet')),
-      h('span', { class: 'v' }, h('b', null, num(e.kcal)), ' kcal'), h('span', { class: 'chev' }, icon('right', 16)))));
+    h('div', { class: 'cell' },
+      h('span', { class: 't' }, h('b', null, 'Steps'), h('small', null, e.steps ? num(e.steps) + ' steps, added to your budget' : 'No steps entered yet')),
+      h('span', { class: 'v' }, h('b', null, num(e.kcal)), ' kcal'))));
 }
 PANELS.today = c => [
   Demo.on ? demoBanner() : null,
@@ -2113,7 +1957,7 @@ PANELS.today = c => [
   factsLabel(c, false),
   h('div', { class: 'qgrid' },
     qbtn('food', 'Add food', () => openFoodSheet(defaultMeal(c))),
-    qbtn('dumbbell', 'Log activity', () => openActivitySheet()),
+    Cap.ask || STANDALONE ? qbtn('spark', 'Photo a meal', () => { if (Cap.ask) openDescribeSheet(defaultMeal(c)); else { go('profile'); toast('Add your Claude API key to use photos'); } }) : null,
     qbtn('drop', 'Water +250 ml', () => addWater(c.date, 250))),
   bodySection(c),
   advicePreview(c),
@@ -2157,58 +2001,8 @@ PANELS.food = c => [
       h('button', { class: 'btn onsurf sm', type: 'button', on: { click: () => openMyFoodsSheet(defaultMeal(c)) } }, 'My foods'))),
   MEALS.map((n, mi) => mealSection(c, mi)),
   h('div', { id: 'nutrients', style: { 'scroll-margin-top': 'calc(var(--toph, 120px) + 10px)' } }, factsLabel(c, true)),
-  cap(NEVO_REF + '. Portion sizes and caffeine for coffee, tea, cola and energy drinks are our own additions.'),
+  cap(NEVO_REF + '. Supermarket products: Open Food Facts (ODbL). Pork, alcohol and meat products without a halal label are left out. Portion sizes and caffeine for coffee, tea, cola and energy drinks are our own additions.'),
 ];
-
-/* ------------------------------------------------------------------ Exercise */
-function exDetail(e) {
-  const bits = [num(e.min) + ' min'];
-  if (e.km > 0) bits.push(num(e.km, 2) + ' km at ' + num(e.km / (e.min / 60), 1) + ' km/h');
-  if (e.lifts && e.lifts.length) bits.push(e.lifts.length + ' ' + plural(e.lifts.length, 'lift'));
-  return bits.join(', ');
-}
-function exCell(c, e) {
-  return h('button', { class: 'cell', type: 'button', on: { click: () => openActivityEntry(c.date, e.k) } },
-    h('span', { class: 't' }, h('b', null, e.n), h('small', null, exDetail(e)),
-      e.lifts && e.lifts.length ? h('small', null, e.lifts.map(l => l.n + ' ' + l.s + '×' + l.r + (l.kg > 0 ? ' at ' + num(l.kg, 1) + ' kg' : '')).join('; ')) : null),
-    h('span', { class: 'v' }, h('b', null, num(e.kcal)), ' kcal'));
-}
-function recentActs() {
-  const out = [], seenA = new Set(), keys = dayKeys();
-  for (let j = keys.length - 1; j >= 0 && out.length < 6 && keys.length - j < 45; j--) {
-    const day = getDay(keys[j]);
-    for (const e of (day && day.ex) || []) {
-      const key = e.a + '|' + (e.lv == null ? '' : e.lv) + '|' + e.n;
-      if (seenA.has(key)) continue;
-      seenA.add(key); out.push(e);
-    }
-  }
-  return out.slice(0, 6);
-}
-PANELS.exercise = c => {
-  const wk = activityWindow(getDay, c.date, 7);
-  const rec = recentActs();
-  const row = (name, val, goal, unit) => [
-    h('span', { class: 'n' }, name), meter(val / goal),
-    h('span', { class: 'f' }, val >= goal ? icon('check', 14) : null, num(val), h('small', null, ' of ' + goal + (unit || ''))),
-  ];
-  return [
-    Demo.on ? demoBanner() : null,
-    section('Last 7 days', [
-      h('div', { class: 'group mlist' }, row('Active minutes', wk.modEq, 150, ''), row('Strength days', wk.sDays, 2, '')),
-      cap('Moderate activity counts once, vigorous activity twice. The guideline is 150 to 300 minutes a week plus strength work on 2 days. ' +
-        num(wk.kcal) + ' kcal burned in ' + wk.sessions + ' ' + plural(wk.sessions, 'session') + '.'),
-    ]),
-    h('button', { class: 'btn wide', type: 'button', on: { click: () => openActivitySheet() } }, icon('plus', 18), 'Log activity'),
-    rec.length ? h('div', { class: 'sec' }, h('p', { class: 'cap' }, 'Log again'),
-      h('div', { class: 'chips' }, rec.map(e => h('button', { class: 'chip', type: 'button', on: { click: () => openActivityForm(ACT_BY_ID[e.a] || null, null, e) } }, e.n)))) : null,
-    section(c.isToday ? 'Today' : fmtDay(c.date, 'med'),
-      h('div', { class: 'group' }, c.day.ex.length ? c.day.ex.map(e => exCell(c, e)) : h('div', { class: 'empty' }, 'No activity logged')),
-      null),
-    cap('Energy is counted above resting, using intensity values from the 2024 Compendium of Physical Activities and your weight' +
-      (c.T.exAdd ? ', and is added to the day’s budget.' : '. It is shown but not added to the day’s budget.')),
-  ];
-};
 
 /* ------------------------------------------------------------------ Advice */
 function adviceBody(a, big) {
@@ -2217,7 +2011,7 @@ function adviceBody(a, big) {
     h('p', null, a.body),
     a.tips.length ? h('ul', { class: 'tips' }, a.tips.map(t => h('li', null, t))) : null,
     a.go ? h('button', { class: 'golink', type: 'button', style: big ? { 'margin-top': '10px' } : null,
-      on: { click: () => go(a.go) } }, { food: 'Open food log', exercise: 'Open exercise log', profile: 'Open profile', progress: 'See progress' }[a.go]) : null,
+      on: { click: () => go(a.go) } }, { food: 'Open food log', today: 'Open today', profile: 'Open profile', progress: 'See progress' }[a.go]) : null,
   ];
 }
 function coachSection(c) {
@@ -2312,7 +2106,7 @@ PANELS.profile = () => {
     pCell('Year of birth', pNum('p-by', p.by, 'by', { int: true, placeholder: String(yr - 30) })),
     pCell('Height', pNum('p-cm', p.cm, 'cm', { unit: 'cm', placeholder: '175' })),
     pCell(real ? 'Starting weight' : 'Weight', pNum('p-kg', p.kg, 'kg', { unit: 'kg', placeholder: '75' }), real && kgRec ? 'Latest logged: ' + num(kgRec.v, 1) + ' kg' : null),
-    pCell('A normal day', pSelect('p-act', p.act, ACTIVITY_LEVELS.map(a => [a[0], a[1]]), v => setProfileField('act', v)), 'Not counting workouts you log', true))));
+    pCell('Step goal', pNum('p-steps', p.steps || 8000, 'steps', { unit: '', int: true }), 'Steps you enter each day are added to your energy budget', true))));
   out.push(section('Goal', h('div', { class: 'group' },
     pCell('I want to', pSelect('p-goal', p.goal, [['lose', 'Lose weight'], ['keep', 'Stay the same'], ['gain', 'Gain weight']], v => setProfileField('goal', v))),
     p.goal !== 'keep' ? pCell('Pace', pSelect('p-rate', p.rate, (p.goal === 'lose' ? [0.25, 0.5, 0.75, 1] : [0.25, 0.5]).map(r => [r, num(r, 2) + ' kg a week']), v => setProfileField('rate', +v)),
@@ -2349,9 +2143,7 @@ PANELS.profile = () => {
       out.push(section('Fine-tune', [h('div', { class: 'group' },
         pCell('Protein per kg', pNum('p-pkg', p.pkg || 1.6, 'pkg', { unit: 'g' }), '0.8 is the minimum; 1.2 to 2.0 suits active people'),
         pCell('Fat share of energy', pNum('p-fat', p.fatPct || 30, 'fatPct', { unit: '%', int: true }), '20 to 35% is the usual range'),
-        pCell('Add exercise to the budget', h('input', { class: 'sw', type: 'checkbox', id: 'p-exadd', checked: p.exAdd !== false, 'aria-label': 'Add exercise energy to the daily budget', on: { change: e => setProfileField('exAdd', e.target.checked) } }), 'Logged workouts raise the day’s energy budget'),
-        pCell('Water goal', pNum('p-water', p.water || 2000, 'water', { unit: 'ml', int: true })),
-        pCell('Step goal', pNum('p-steps', p.steps || 8000, 'steps', { unit: '', int: true }))),
+        pCell('Water goal', pNum('p-water', p.water || 2000, 'water', { unit: 'ml', int: true }))),
       h('div', { class: 'group' },
         pCell('Own energy target', pNum('p-ckcal', c.kcal, 'custom.kcal', { unit: 'kcal', int: true, placeholder: String(T.plan.target) }), 'Leave empty to use the calculated one'),
         pCell('Own protein target', pNum('p-cprot', c.protein, 'custom.protein', { unit: 'g', int: true, placeholder: 'Auto' })),
@@ -2379,9 +2171,9 @@ PANELS.profile = () => {
   }
   if (STANDALONE) out.push(apiSection());
   out.push(section('About the numbers', h('div', { class: 'group prose' },
-    h('p', null, h('b', null, 'Food: '), NEVO_REF + ' (Dutch food composition database), about 2,270 foods with 36 nutrients each, including iodine. Baby and medical nutrition are left out. Our own additions: household portions, search names, and caffeine for coffee, tea, cola and energy drinks (NEVO has no caffeine). Your own foods and Claude’s estimates are marked.'),
+    h('p', null, h('b', null, 'Food: '), NEVO_REF + ' (Dutch food composition database), about 2,270 foods with 36 nutrients each, including iodine. Baby and medical nutrition, pork, alcohol and gelatine sweets are left out; plain beef, chicken and lamb stay, since their values do not depend on how the animal was slaughtered. Supermarket products: about 7,500 Albert Heijn, Jumbo, Dirk and Turkish-brand products from Open Food Facts (Open Database License), without meat products that lack a halal label and without anything containing alcohol; these mostly carry label values for energy, macros, sugar, fibre and salt only. Our own additions: household portions, search names, and caffeine for coffee, tea, cola and energy drinks (NEVO has no caffeine). Your own foods and Claude’s estimates are marked.'),
     h('p', null, h('b', null, 'Targets: '), 'Dietary Reference Intakes (US National Academies and Health Canada) for adults; EPA + DHA uses the European 250 mg value. Saturated fat is limited to 10% of energy, sodium to 2,300 mg and caffeine to 400 mg.'),
-    h('p', null, h('b', null, 'Exercise: '), '2024 Adult Compendium of Physical Activities. Active minutes follow the World Health Organization guideline of 150 to 300 minutes a week.'),
+    h('p', null, h('b', null, 'Energy use: '), 'Resting energy from the Mifflin-St Jeor equation, times 1.2 for a sitting day. Steps are the only burned energy added on top: stride length from your height, and about 0.5 kcal per kg of body weight per km walked.'),
     h('p', null, 'The logbook is a record and a guide, not a medical device. Talk to a doctor before large changes to diet or training, and about any reading that worries you.'))));
   return out;
 };
@@ -2392,13 +2184,14 @@ function profileDraft2() {
 /* ---------------- export and import */
 function csvDaily() {
   const cols = ['date', 'energy_kcal', 'protein_g', 'carbohydrate_g', 'fat_g', 'fibre_g', 'sugars_g', 'saturated_fat_g', 'sodium_mg',
-    'exercise_min', 'exercise_kcal', 'weight_kg', 'water_ml', 'sleep_h', 'steps'];
+    'steps', 'steps_kcal', 'weight_kg', 'water_ml', 'sleep_h'];
   const lines = [cols.join(',')];
   for (const d of dayKeys()) {
-    const day = getDay(d), t = sumFood(day.food), e = sumEx(day.ex), m = day.m || {};
+    const day = getDay(d), t = sumFood(day.food), m = day.m || {}, pr = getProfile();
+    const wk = latestMetric(getDay, 'w', d, 400), e = dayBurn(day, wk ? wk.v : (pr && pr.kg) || 75, pr);
     const r = n => (Math.round(n * 10) / 10);
-    lines.push([d, r(t.kcal), r(t.sum[1]), r(t.sum[2]), r(t.sum[3]), r(t.sum[4]), r(t.sum[5]), r(t.sum[6]), r(t.sum[NI.na]), e.min, Math.round(e.kcal),
-      m.w != null ? m.w : '', m.water != null ? m.water : '', m.sleep != null ? m.sleep : '', m.steps != null ? m.steps : ''].join(','));
+    lines.push([d, r(t.kcal), r(t.sum[1]), r(t.sum[2]), r(t.sum[3]), r(t.sum[4]), r(t.sum[5]), r(t.sum[6]), r(t.sum[NI.na]), m.steps != null ? m.steps : '', e.kcal,
+      m.w != null ? m.w : '', m.water != null ? m.water : '', m.sleep != null ? m.sleep : ''].join(','));
   }
   return lines.join('\n') + '\n';
 }
@@ -2628,7 +2421,7 @@ function periodRows(from, to) {
   for (let d = from; d <= to; d = addDays(d, 1)) {
     const day = getDay(d);
     const t = day && day.food && day.food.length ? sumFood(day.food) : null;
-    rows.push({ d, t, logged: !!(t && t.kcal >= LOGGED_KCAL), e: sumEx(day ? day.ex : null), m: (day && day.m) || {}, ex: (day && day.ex) || [] });
+    rows.push({ d, t, logged: !!(t && t.kcal >= LOGGED_KCAL), m: (day && day.m) || {} });
   }
   return rows;
 }
@@ -2646,9 +2439,6 @@ function bucketize(rows, mode) {
     b.n = lg.length;
     b.kcal = mean(lg.map(r => r.t.kcal));
     b.p = mean(lg.map(r => r.t.sum[1])); b.c = mean(lg.map(r => r.t.sum[2])); b.f = mean(lg.map(r => r.t.sum[3]));
-    b.min = b.rows.reduce((s, r) => s + r.e.min, 0);
-    b.modEq = b.rows.reduce((s, r) => s + r.e.modEq, 0);
-    b.sessions = b.rows.reduce((s, r) => s + r.e.n, 0);
     b.label = mode === 'day' ? fmtDay(b.key, 'short') : mode === 'week' ? fmtDay(b.from, 'short') : fmtDay(b.key + '-01', 'month');
     b.title = mode === 'day' ? fmtDay(b.key, 'med') : mode === 'week' ? fmtDay(b.from, 'short') + ' to ' + fmtDay(b.to, 'short') : fmtDay(b.key + '-01', 'month');
   }
@@ -2707,34 +2497,6 @@ function bodyFigure(rows, from, to, T, mode) {
     key === 'w' ? legendEl([{ name: 'Daily', color: 'var(--dim)', line: 1 }, { name: '7-day average', color: 'var(--ink)', line: 1 }].concat(ref ? [{ name: ref.label, color: 'var(--ink2)', line: 1 }] : [])) : null,
     lineChart(spec), { head: key === 'w' ? ['Day', 'Weight', '7-day average'] : ['Day', name], rows: pts.map((x, i) => key === 'w' ? [fmtDay(x.d, 'med'), fmt(x.v), fmt(avg[i].v)] : [fmtDay(x.d, 'med'), fmt(x.v)]) }, pickEl);
 }
-function strengthFigure(rows) {
-  const by = new Map();
-  for (const r of rows) {
-    for (const e of r.ex) {
-      for (const l of e.lifts || []) {
-        const est = est1rm(l.kg, l.r);
-        if (!l.n || !(est > 0)) continue;
-        const a = by.get(l.n) || [];
-        const prev = a.length && a[a.length - 1].d === r.d ? a[a.length - 1] : null;
-        if (prev) { if (est > prev.est) { prev.est = est; prev.txt = l.s + '×' + l.r + ' at ' + num(l.kg, 1) + ' kg'; } }
-        else a.push({ d: r.d, est, txt: l.s + '×' + l.r + ' at ' + num(l.kg, 1) + ' kg' });
-        by.set(l.n, a);
-      }
-    }
-  }
-  if (!by.size) return null;
-  const names = Array.from(by.keys()).sort((a, b) => by.get(b).length - by.get(a).length);
-  if (!by.has(ui.lift)) ui.lift = names[0];
-  const pts = by.get(ui.lift);
-  const from = rows[0].d, to = rows[rows.length - 1].d, span = Math.max(1, daysBetween(from, to));
-  const pickEl = h('select', { class: 'in', id: 'liftPick', 'aria-label': 'Lift to chart', style: { 'min-height': '38px', 'margin-bottom': '10px' },
-    on: { change: e => { ui.lift = e.target.value; e.target.blur(); schedule(); } } }, names.map(n => h('option', { value: n, selected: n === ui.lift }, n)));
-  const fmt = v => num(v, 1) + ' kg';
-  return figure('lift', 'Strength', 'Estimated one-rep maximum from your best set each session', null,
-    lineChart({ aria: 'Estimated one-rep maximum for ' + ui.lift, points: pts.map(x => ({ x: daysBetween(from, x.d) / span, title: fmtDay(x.d, 'med') + ', ' + x.txt })), xTicks: xTicksFor(from, to), fmt, dots: true,
-      series: [{ name: 'estimated maximum', color: 'var(--ink)', values: pts.map(x => x.est), main: true }] }),
-    { head: ['Day', 'Best set', 'Estimated maximum'], rows: pts.map(x => [fmtDay(x.d, 'med'), x.txt, fmt(x.est)]) }, pickEl);
-}
 function nutrientFigure(rows, T) {
   const lg = rows.filter(r => r.logged);
   if (lg.length < 1) return h('figure', { class: 'fig' }, h('header', null, h('div', null, h('h3', null, 'Nutrient averages'), h('p', null, 'Log a full day of food to see this.'))));
@@ -2781,12 +2543,12 @@ PANELS.progress = () => {
   /* headline tiles */
   const wpts = metricSeries(getDay, 'w', from, to), wavg = rollingAvg(wpts, 7);
   const wdiff = wavg.length > 1 ? wavg[wavg.length - 1].v - wavg[0].v : null;
-  const modEq = rows.reduce((s, r) => s + r.e.modEq, 0);
+  const stepDays = rows.filter(r => r.m.steps > 0);
   const tile = (l, v, u, d) => h('div', { class: 'tile' }, h('div', { class: 'l' }, l), h('div', { class: 'v' }, v, u ? h('small', null, u) : null), h('div', { class: 'd' }, d));
   out.push(h('div', { class: 'tiles' },
     tile('Energy a day', lg.length ? num(mean(lg.map(r => r.t.kcal))) : '–', 'kcal', 'Target ' + num(T.kcal) + ', ' + lg.length + ' ' + plural(lg.length, 'day') + ' logged'),
     tile('Protein a day', lg.length ? num(mean(lg.map(r => r.t.sum[1]))) : '–', 'g', 'Target ' + num(T.protein) + ' g'),
-    tile('Active minutes a week', num(modEq / (span / 7)), 'min', 'Guideline 150 or more'),
+    tile('Steps a day', stepDays.length ? num(Math.round(mean(stepDays.map(r => r.m.steps)) / 100) * 100) : '–', '', 'Goal ' + num(T.steps) + ', ' + stepDays.length + ' ' + plural(stepDays.length, 'day') + ' counted'),
     tile('Weight change', wdiff == null ? '–' : (wdiff > 0 ? '+' : wdiff < 0 ? '−' : '') + num(Math.abs(wdiff), 1), 'kg',
       wavg.length > 1 ? num(wavg[0].v, 1) + ' to ' + num(wavg[wavg.length - 1].v, 1) + ' kg, 7-day average' : 'Needs two weigh-ins')));
 
@@ -2813,19 +2575,7 @@ PANELS.progress = () => {
       { head: [mode === 'day' ? 'Day' : 'Period', 'Protein (g)', 'Carbohydrate (g)', 'Fat (g)'], rows: bs.map(b => [b.title, b.kcal ? num(b.p) : '–', b.kcal ? num(b.c) : '–', b.kcal ? num(b.f) : '–']) }));
   }
 
-  /* activity: per day for short periods, per week otherwise */
-  const am = span <= 14 ? 'day' : 'week';
-  const ab = bucketize(rows, am);
-  out.push(ab.some(b => b.min > 0) ? figure('act', 'Activity', am === 'day' ? 'Minutes each day' : 'Active minutes each week; vigorous minutes count double',
-    am === 'week' ? legendEl([{ name: 'Active minutes', color: 'var(--ink)' }, { name: 'Guideline 150', color: 'var(--ink)', line: 1 }]) : null,
-    barChart({ aria: 'Activity over time', labels: ab.map(b => b.label), titles: ab.map(b => b.title), series: [{ name: 'Minutes', color: 'var(--ink)', values: ab.map(b => am === 'day' ? b.min : b.modEq) }],
-      ref: am === 'week' ? { v: 150, label: 'Guideline 150' } : null,
-      tipRows: i => [{ v: num(am === 'day' ? ab[i].min : ab[i].modEq) + ' min', n: ab[i].sessions + ' ' + plural(ab[i].sessions, 'session') }] }),
-    { head: [am === 'day' ? 'Day' : 'Week', am === 'day' ? 'Minutes' : 'Active minutes', 'Sessions'], rows: ab.map(b => [b.title, num(am === 'day' ? b.min : b.modEq), String(b.sessions)]) })
-    : h('figure', { class: 'fig' }, h('header', null, h('div', null, h('h3', null, 'Activity'), h('p', null, 'No activity logged in this period.')))));
-
   out.push(nutrientFigure(rows, T));
-  out.push(strengthFigure(rows));
   const streak = logStreak(getDay, to);
   out.push(cap((streak ? 'You have logged food ' + streak + ' ' + plural(streak, 'day') + ' in a row. ' : '') + 'Averages only count days with at least ' + LOGGED_KCAL + ' kcal logged, so a forgotten day does not drag them down.'));
   return out;
@@ -2954,7 +2704,8 @@ function openFoodDetail(it, o) {
   };
   const body = [
     h('div', { style: { 'text-align': 'center' } }, h('h3', { style: { 'font-size': '24px', 'font-weight': '800', 'letter-spacing': '-.025em', 'line-height': '1.12' } }, it.n),
-      !it.custom && it.g >= 0 ? h('p', { class: 'cap', style: { 'margin-top': '4px' } }, (it.eng && it.eng !== it.n ? it.eng + '. ' : '') + NEVO_REF + (it.caf ? '. Caffeine is our own estimate.' : '.')) : it.custom ? h('p', { class: 'cap', style: { 'margin-top': '4px' } }, it.src === 'ai' ? 'Estimated by Claude' : 'Your own food') : null),
+      !it.custom && it.src === 'off' ? h('p', { class: 'cap', style: { 'margin-top': '4px' } }, (/halal/.test(it.alias) ? 'Halal label. ' : '') + 'Label values from Open Food Facts (ODbL), barcode ' + String(it.id).slice(1) + '. Mostly macros; vitamins and minerals are often missing.')
+        : !it.custom && it.src === 'nevo' ? h('p', { class: 'cap', style: { 'margin-top': '4px' } }, (it.eng && it.eng !== it.n ? it.eng + '. ' : '') + NEVO_REF + (it.caf ? '. Caffeine is our own estimate.' : '.')) : it.custom ? h('p', { class: 'cap', style: { 'margin-top': '4px' } }, it.src === 'ai' ? 'Estimated by Claude' : 'Your own food') : null),
     h('div', { class: 'amount' },
       h('button', { class: 'rbtn', type: 'button', 'aria-label': 'Less', on: { click: () => stepBy(-1) } }, icon('minus', 20)), qEl,
       h('button', { class: 'rbtn', type: 'button', 'aria-label': 'More', on: { click: () => stepBy(1) } }, icon('plus', 20))),
@@ -3056,114 +2807,6 @@ function openFoodEditor(id, meal, name) {
     } } }, 'Delete this food'));
   }
   Sheet.open({ title: cur ? 'Edit food' : 'New food', tall: true, left: { label: 'Back', fn: () => openFoodSheet(meal || 0) }, right: { label: 'Save', fn: save }, body });
-}
-
-/* ------------------------------------------------------------------ sheets: activities */
-function openActivitySheet() {
-  const list = h('div', { class: 'sec', style: { gap: '16px' } });
-  const input = h('input', { class: 'in', id: 'actq', type: 'search', placeholder: 'Search activities', autocomplete: 'off', autocorrect: 'off', enterkeyhint: 'search', 'aria-label': 'Search activities',
-    on: { input: () => fill(), keydown: e => { if (e.key === 'Enter') input.blur(); } } });
-  const row = a => h('button', { class: 'cell', type: 'button', on: { click: () => openActivityForm(a) } }, h('span', { class: 't' }, h('b', null, a.name)), h('span', { class: 'chev' }, icon('right', 16)));
-  function fill() {
-    const q = input.value.trim().toLowerCase();
-    const kids = [];
-    if (q) {
-      const res = ACTIVITIES.filter(a => (a.name + ' ' + a.levels.map(l => l[0]).join(' ')).toLowerCase().indexOf(q) >= 0);
-      kids.push(h('div', { class: 'group' }, res.length ? res.map(row) : h('div', { class: 'empty' }, 'No activity matches “' + input.value.trim() + '”.')));
-    } else {
-      ACT_GROUPS.forEach((gname, gi) => {
-        kids.push(h('div', { class: 'sec' }, h('p', { class: 'cap' }, gname), h('div', { class: 'group' }, ACTIVITIES.filter(a => a.group === gi).map(row))));
-      });
-    }
-    kids.push(h('div', { class: 'group' }, h('button', { class: 'cell', type: 'button', on: { click: () => openActivityForm(null, null, null, input.value.trim()) } },
-      h('span', { class: 't' }, h('b', null, 'Something else'), h('small', null, 'Name it and set the effort yourself')), icon('plus', 18))));
-    list.replaceChildren.apply(list, kids);
-  }
-  Sheet.open({ title: 'Log activity', tall: true, body: [input, list] });
-  fill();
-}
-const EFFORTS = [['Light', 2.5], ['Moderate', 4.5], ['Vigorous', 8]];
-/* act: a known activity or null for a free one · entry: when editing · like: an earlier entry to copy settings from */
-function openActivityForm(act, entry, like, freeName) {
-  const date = ui.date;
-  const src = entry || like || {};
-  const c = dayCtx(date);
-  const st = { lv: src.lv != null ? src.lv : (act ? act.def || 0 : 1), min: src.min || (act && act.id === 'weights' ? 45 : 30), km: entry ? entry.km || null : null,
-    kcalSet: entry && entry.kset ? entry.kcal : null, lifts: clone(src.lifts || []), note: entry ? entry.note || '' : '', name: src.n || freeName || '' };
-  const hasDist = act && (act.speed || act.dist);
-  const out = h('p', { class: 'cap', style: { 'text-align': 'center', 'font-size': '15px', color: 'var(--ink)' } });
-  const calc = () => {
-    const met = act ? metFor(act, st.lv, st.min, st.km) : EFFORTS[st.lv][1];
-    return { met, kcal: Math.round(exKcal(met, st.min || 0, c.kg)) };
-  };
-  const paint = () => {
-    const r = calc();
-    const pace = hasDist && st.km > 0 && st.min > 0 ? num(st.km / (st.min / 60), 1) + ' km/h. ' : '';
-    out.textContent = pace + 'About ' + num(st.kcalSet != null ? st.kcalSet : r.kcal) + ' kcal above resting' + (st.kcalSet != null ? ' (your figure)' : ', intensity ' + num(r.met, 1) + ' MET');
-  };
-  const nameEl = act ? null : h('input', { class: 'in', id: 'ex-name', type: 'text', value: st.name, placeholder: 'For example, Padel', autocomplete: 'off' });
-  const lvEl = act
-    ? (act.levels.length > 1 ? h('select', { class: 'in', id: 'ex-lv', on: { change: e => { st.lv = +e.target.value; paint(); } } }, act.levels.map((l, i) => h('option', { value: i, selected: i === st.lv }, l[0] + ' (' + l[1] + ' MET)'))) : null)
-    : segmented(EFFORTS.map(e => e[0]), st.lv, i => { st.lv = i; paint(); }, 'Effort');
-  const minEl = numInput({ id: 'ex-min', int: true, value: st.min, onInput: e => { st.min = toNum(e.target.value) || 0; paint(); } });
-  const kmEl = hasDist ? numInput({ id: 'ex-km', value: st.km, placeholder: 'Optional', onInput: e => { const x = toNum(e.target.value); st.km = x > 0 ? x : null; paint(); } }) : null;
-  const kcEl = numInput({ id: 'ex-kcal', int: true, value: st.kcalSet, placeholder: 'From your watch, optional', onInput: e => { const x = toNum(e.target.value); st.kcalSet = x >= 0 ? x : null; paint(); } });
-  const noteEl = h('input', { class: 'in', id: 'ex-note', type: 'text', value: st.note, placeholder: 'Optional', autocomplete: 'off' });
-  const liftBox = h('div', { class: 'sec', style: { gap: '6px' } });
-  const drawLifts = () => {
-    const rows = st.lifts.map((l, i) => h('div', { class: 'lift' },
-      h('input', { class: 'in', type: 'text', list: 'liftNames', value: l.n || '', placeholder: 'Lift', 'aria-label': 'Lift name', autocomplete: 'off', on: { change: e => { l.n = e.target.value.trim(); } } }),
-      numInput({ int: true, value: l.s, label: 'Sets', onInput: e => { l.s = toNum(e.target.value) || 0; } }),
-      numInput({ int: true, value: l.r, label: 'Reps', onInput: e => { l.r = toNum(e.target.value) || 0; } }),
-      numInput({ value: l.kg, label: 'Weight in kg', onInput: e => { l.kg = toNum(e.target.value) || 0; } }),
-      h('button', { type: 'button', 'aria-label': 'Remove this lift', on: { click: () => { st.lifts.splice(i, 1); drawLifts(); } } }, icon('x', 16))));
-    liftBox.replaceChildren.apply(liftBox, [
-      st.lifts.length ? h('div', { class: 'lifth' }, h('span', null, 'Lift'), h('span', null, 'Sets'), h('span', null, 'Reps'), h('span', null, 'kg'), h('span')) : null].concat(rows, [
-      h('button', { class: 'btn tint sm', type: 'button', style: { 'align-self': 'flex-start', 'margin-top': '4px' }, on: { click: () => { const p = st.lifts[st.lifts.length - 1]; st.lifts.push({ n: '', s: p ? p.s : 3, r: p ? p.r : 8, kg: 0 }); drawLifts(); const ins = liftBox.querySelectorAll('.lift input[type=text]'); if (ins.length) ins[ins.length - 1].focus(); } } }, icon('plus', 16), 'Add a lift')]).filter(Boolean));
-  };
-  const save = () => {
-    const nm = act ? act.name : (nameEl.value.trim() || 'Activity');
-    if (!(st.min > 0) || st.min > 1440) { toast('Enter how many minutes it lasted'); minEl.focus(); return; }
-    const r = calc();
-    const e = { k: entry ? entry.k : uid(), a: act ? act.id : 'custom', n: nm.slice(0, 60), lv: st.lv, min: Math.round(st.min), met: r.met, kcal: st.kcalSet != null ? Math.round(st.kcalSet) : r.kcal, t: entry ? entry.t : Date.now() };
-    if (st.kcalSet != null) { e.kset = 1; if (st.min > 0 && c.kg > 0) e.met = Math.round((1 + st.kcalSet / (c.kg * st.min / 60)) * 10) / 10; }
-    if (st.km > 0) e.km = st.km;
-    const lifts = st.lifts.filter(l => l.n && l.s > 0 && l.r > 0).map(l => ({ n: l.n.slice(0, 40), s: Math.round(l.s), r: Math.round(l.r), kg: l.kg > 0 ? l.kg : 0 }));
-    if (lifts.length) e.lifts = lifts;
-    const note = noteEl.value.trim();
-    if (note) e.note = note.slice(0, 200);
-    editDay(date, d => { const i = d.ex.findIndex(x => x.k === e.k); if (i >= 0) d.ex[i] = e; else d.ex.push(e); });
-    Sheet.close();
-    if (!entry) toast('Logged ' + e.n + ', ' + num(e.kcal) + ' kcal');
-  };
-  const body = [
-    nameEl ? h('div', { class: 'field' }, h('label', { for: 'ex-name' }, 'Activity'), nameEl) : null,
-    lvEl ? h('div', { class: 'field' }, act ? h('label', { for: 'ex-lv' }, 'How hard') : h('span', null, 'Effort'), lvEl) : null,
-    h('div', { class: 'two' },
-      h('div', { class: 'field' }, h('label', { for: 'ex-min' }, 'Minutes'), minEl),
-      kmEl ? h('div', { class: 'field' }, h('label', { for: 'ex-km' }, 'Distance, km'), kmEl) : h('div', { class: 'field' }, h('label', { for: 'ex-kcal' }, 'Your own kcal'), kcEl)),
-    kmEl ? h('div', { class: 'field' }, h('label', { for: 'ex-kcal' }, 'Your own kcal'), kcEl) : null,
-    out,
-    act && act.lifts ? h('div', { class: 'field' }, h('span', null, 'Lifts'), liftBox) : null,
-    h('div', { class: 'field' }, h('label', { for: 'ex-note' }, 'Note'), noteEl),
-    h('button', { class: 'btn wide', type: 'button', on: { click: save } }, entry ? 'Save changes' : 'Log activity'),
-    entry ? h('button', { class: 'btn wide danger', type: 'button', on: { click: () => {
-      const copy = clone(entry);
-      editDay(date, d => { d.ex = d.ex.filter(x => x.k !== entry.k); });
-      Sheet.close();
-      toast('Removed ' + entry.n, { label: 'Undo', fn: () => editDay(date, d => { d.ex.push(copy); }) });
-    } } }, 'Delete activity') : null,
-    hasDist && act.speed ? cap('With a distance, the intensity follows your speed.') : null,
-  ];
-  Sheet.open({ title: act ? act.name : 'Something else', tall: true, left: entry ? null : { label: 'Back', fn: () => openActivitySheet() }, right: { label: entry ? 'Save' : 'Log', fn: save }, body });
-  if (act && act.lifts) drawLifts();
-  paint();
-}
-function openActivityEntry(date, k) {
-  const day = getDay(date);
-  const e = day && day.ex.find(x => x.k === k);
-  if (!e) return;
-  openActivityForm(ACT_BY_ID[e.a] || null, e);
 }
 
 /* ------------------------------------------------------------------ Claude through the person's own API key (home-screen copy only)
@@ -3338,7 +2981,7 @@ function coachPrompt(c) {
   lines.push(p ? 'Person: ' + (p.sex === 'f' ? 'female' : 'male') + ', ' + T.plan.age + ' years, ' + num(p.cm) + ' cm, ' + num(c.kg, 1) + ' kg. Goal: ' +
     (p.goal === 'lose' ? 'lose ' + num(p.rate, 2) + ' kg a week' : p.goal === 'gain' ? 'gain ' + num(p.rate, 2) + ' kg a week' : 'keep weight steady') + '.'
     : 'Person: no profile yet, generic adult targets in use.');
-  lines.push('Energy budget today: ' + num(c.budget) + ' kcal (target ' + num(T.kcal) + (T.exAdd ? ' plus ' + num(c.ex.kcal) + ' from exercise' : '') + '). Eaten: ' + num(tot.kcal) + '. Left: ' + num(c.left) + '.');
+  lines.push('Energy budget today: ' + num(c.budget) + ' kcal (target ' + num(T.kcal) + (c.ex.kcal ? ' plus ' + num(c.ex.kcal) + ' burned by ' + num(c.ex.steps) + ' steps' : '') + '). Eaten: ' + num(tot.kcal) + '. Left: ' + num(c.left) + '.');
   lines.push('Macros eaten / target: protein ' + num(tot.sum[1]) + '/' + num(T.protein) + ' g, carbohydrate ' + num(tot.sum[2]) + '/' + num(T.carbs) + ' g, fat ' + num(tot.sum[3]) + '/' + num(T.fat) +
     ' g, fibre ' + num(tot.sum[4]) + '/' + num(T.map.fiber.t) + ' g, saturated fat ' + num(tot.sum[NI.satfat]) + ' g (limit ' + num(T.map.satfat.max) + '), sodium ' + num(tot.sum[NI.na]) + ' mg (limit 2300).');
   MEALS.forEach((m, mi) => {
@@ -3356,8 +2999,7 @@ function coachPrompt(c) {
   today.sort((a, b) => a.p - b.p); week.sort((a, b) => a.p - b.p);
   if (tot.n) lines.push('Lowest vitamins and minerals today (% of target): ' + today.slice(0, 6).map(x => N(x.k).n + ' ' + pct(x.p)).join(', ') + '.');
   if (week.length) lines.push('Lowest over the last ' + avg.days + ' logged days (% of target, daily average): ' + week.slice(0, 6).map(x => N(x.k).n + ' ' + pct(x.p)).join(', ') + '. Average energy ' + num(avg.kcal) + ' kcal.');
-  lines.push('Exercise today: ' + (c.day.ex.length ? c.day.ex.map(e => e.n + ' ' + num(e.min) + ' min').join('; ') : 'none') + '. Last 7 days: ' + num(wk.modEq) +
-    ' active minutes (guideline 150), ' + wk.sDays + ' strength ' + plural(wk.sDays, 'day') + ' (guideline 2), ' + wk.sessions + ' sessions.');
+  if (wk.days) lines.push('Steps, last 7 days: ' + num(Math.round(wk.avg)) + ' a day on average (goal ' + num(T.steps) + '). The person tracks food and steps only, no workouts.');
   const m = c.day.m || {};
   const body = [];
   if (m.sleep != null) body.push('slept ' + num(m.sleep, 1) + ' h');
@@ -3412,6 +3054,7 @@ function parsePrompt(text, hasPhoto) {
     '"grams": the weight eaten in grams as a number (for drinks, one millilitre counts as one gram);',
     '"search": two or three search phrases in Dutch, in the naming style of the Dutch NEVO food composition table, most specific first, for example "Ei kippen- gebakken", "Tarwebrood volkoren", "Kipfilet bereid", "Rijst witte gekookt" or "Kaas 48+";',
     '"kcal100": your estimate of kcal per 100 g as a number.',
+    'When a package or brand is visible or named (Albert Heijn/AH, Jumbo, Dirk/1 de Beste, or a Turkish brand such as Gazi, Yayla, Pinar or Ulker), put the product name with the brand as the first search phrase, for example "Griekse yoghurt (AH)" or "Sucuk (Yayla)".',
     'Split a dish into its main ingredients when the dish is not a standard database food (a sandwich becomes bread, filling and spread). Keep standard dishes whole (pizza, lasagne, hummus). ' +
     'Include cooking fat when it was clearly used. When no amount is given, use a typical European portion. At most 12 elements. If nothing edible is described, reply [].',
     '',
@@ -3631,8 +3274,6 @@ function start(saved) {
     vv.addEventListener('resize', kb);
     vv.addEventListener('scroll', kb);
   }
-  const dl = $('#liftNames');
-  COMMON_LIFTS.forEach(n => dl.append(h('option', { value: n })));
 
   render(true);
   loadFoodDB().then(schedule);
