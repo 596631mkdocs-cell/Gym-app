@@ -1,5 +1,5 @@
 /* Health Logbook offline copy: keeps every file on the phone, so the app opens without a connection. */
-const CACHE = 'logbook-500ddd7de92e';
+const CACHE = 'logbook-f6405e7413a0';
 const FILES = ["./", "index.html", "foods.json", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

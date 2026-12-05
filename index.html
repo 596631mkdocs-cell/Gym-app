@@ -330,7 +330,8 @@ dialog.sheet::backdrop{background:rgba(0,0,0,.42)}
 'use strict';
 /* ------------------------------------------------------------------
    Reference data.
-   Food composition: USDA FoodData Central, SR Legacy (per 100 g).
+   Food composition: NEVO-online versie 2025/9.0, RIVM, Bilthoven (per 100 g), values unchanged.
+   Our own additions: household portions, caffeine for coffee, tea, cola and energy drinks, search aliases.
    Reference intakes: Dietary Reference Intakes (US National Academies / Health Canada), adults.
    Activity intensities: 2024 Adult Compendium of Physical Activities (MET values).
 ------------------------------------------------------------------ */
@@ -376,13 +377,16 @@ const NUTR = [
   ['cu', 'Copper', 'mg', 2],
   ['mn', 'Manganese', 'mg', 2],
   ['se', 'Selenium', 'µg', 0],
+  ['iodine', 'Iodine', 'µg', 0],
 ].map(([k, n, u, d], i) => ({ k, n, u, d, i }));
 const NV = NUTR.length;
 const NI = {};
 NUTR.forEach(n => { NI[n.k] = n.i; });
 
-const VITAMINS = ['vitA', 'vitC', 'vitD', 'vitE', 'vitK', 'b1', 'b2', 'b3', 'b5', 'b6', 'folate', 'b12', 'choline'];
-const MINERALS = ['ca', 'fe', 'mg', 'p', 'k', 'na', 'zn', 'cu', 'mn', 'se'];
+/* B5, choline and manganese stay in the vector for older entries, but NEVO has no values for them, so they are not tracked */
+const VITAMINS = ['vitA', 'vitC', 'vitD', 'vitE', 'vitK', 'b1', 'b2', 'b3', 'b6', 'folate', 'b12'];
+const MINERALS = ['ca', 'fe', 'mg', 'p', 'k', 'na', 'zn', 'cu', 'se', 'iodine'];
+const NEVO_REF = 'Gebaseerd op gegevens van NEVO-online versie 2025/9.0, RIVM, Bilthoven';
 const MICROS = VITAMINS.concat(MINERALS);
 /* Nutrients a person can type in for their own food, in form order */
 const CUSTOM_FIELDS = ['kcal', 'protein', 'carbs', 'fat', 'fiber', 'sugar', 'satfat', 'na', 'ca', 'fe', 'k', 'vitC', 'vitD', 'b12'];
@@ -423,6 +427,7 @@ function microTargets(sex, age) {
   set('cu', 0.9, 10, 'RDA');
   set('mn', m ? 2.3 : 1.8, 11, 'AI');
   set('se', 55, 400, 'RDA');
+  set('iodine', 150, 1100, 'RDA');
   set('ala', m ? 1.6 : 1.1, null, 'AI');
   set('epadha', 0.25, null, 'AI');
   set('caffeine', null, 400, 'limit');
@@ -568,46 +573,42 @@ METRICS.forEach(m => { METRIC_BY_KEY[m.k] = m; });
 
 /* A few foods kept inside the page so the built-in example works before the food database arrives */
 const DEMO_FOODS = [
-[8120,"Oats, rolled, dry",2,"379,13.2,67.7,6.52,10.1,.99,1.11,1.98,2.3,,0,.1,0,10.8,0,0,0,0,0,.42,2,.46,.155,1.12,1.12,.1,32,0,40.4,52,4.25,138,410,362,6,3.64,.391,3.63,28.9","1 serving (½ cup)~40|1 cup~81|⅓ cup~27"],
-[1174,"Milk, semi-skimmed (2%)",5,"50,3.3,4.8,1.98,0,5.06,1.26,.56,.073,.085,8,.008,0,89.2,0,0,28,.2,0,.03,.2,.039,.185,.092,.356,.038,5,.53,16.4,120,.02,11,92,140,47,.48,.006,.014,2.5","1 cup~246"],
-[9040,"Banana",0,"89,1.09,22.8,.33,2.6,12.2,.112,.032,.073,0,0,.027,0,74.9,0,0,3,8.7,0,.1,.5,.031,.073,.665,.334,.367,20,0,9.8,5,.26,27,22,358,1,.15,.078,.27,1","1 medium~118|1 large~136|1 serving~126|1 small~101|1 extra large~152"],
-[9050,"Blueberries",0,"57,.74,14.5,.33,2.4,9.96,.028,.047,.146,0,0,.058,0,84.2,0,0,3,9.7,0,.57,19.3,.037,.041,.418,.124,.052,6,0,6,6,.28,6,12,77,1,.16,.057,.336,.1","50 berries~68|1 cup~148"],
-[12155,"Walnuts",4,"654,15.2,13.7,65.2,6.7,2.61,6.13,8.93,47.2,,0,9.08,0,4.07,0,0,1,1.3,0,.7,2.7,.341,.15,1.12,.57,.537,98,0,39.2,98,2.91,158,346,441,2,3.09,1.59,3.41,4.9","1 handful~28|1 handful (14 halves)~28.4|1 cup, chopped~117|1 cup shelled (50 halves)~100|1 cup pieces or chips~120"],
-[14209,"Coffee, black",10,"1,.12,0,.02,0,0,.002,.015,.001,0,0,0,0,99.4,0,40,0,0,0,.01,.1,.014,.076,.191,.254,.001,2,0,2.6,2,.01,3,3,49,2,.02,.002,.023,0","1 cup (237 ml)~237"],
-[18075,"Bread, wholemeal",2,"252,12.4,42.7,3.5,6,4.34,.722,.62,1.59,.02,0,.137,0,39,0,0,0,0,0,2.66,7.8,.394,.167,4.44,.646,.215,42,0,27.2,161,2.47,75,212,254,455,1.77,.227,2.17,25.7","1 slice~32"],
-[1129,"Egg, boiled",5,"155,12.6,1.12,10.6,0,1.12,3.27,4.08,1.41,,373,.035,.043,74.6,0,0,149,0,2.2,1.03,.3,.066,.513,.064,1.4,.121,44,1.11,294,50,1.19,10,172,126,124,1.05,.013,.026,30.8","1 egg~50|1 large~50|1 cup, chopped~136|1 tbsp~8.5"],
-[9037,"Avocado",0,"160,2,8.53,14.7,6.7,.66,2.13,9.8,1.82,0,0,.111,0,73.2,0,0,7,10,0,2.07,21,.067,.13,1.74,1.39,.257,81,0,14.2,12,.55,29,52,485,7,.64,.19,.142,.4","½ avocado~100|1 avocado~201|1 serving~50|1 cup, cubes~150|1 cup, sliced~146"],
-[11529,"Tomato",1,"18,.88,3.89,.2,1.2,2.63,.028,.031,.083,0,0,.003,0,94.5,0,0,42,13.7,0,.54,7.9,.037,.019,.594,.089,.08,15,0,6.7,10,.27,11,24,237,5,.17,.059,.114,0","1 medium whole~123|1 wedge (¼ of medium tomato)~31|1 Italian tomato~62|1 plum tomato~62|1 slice, thick/large~27"],
-[5064,"Chicken breast, skinless, roasted",6,"165,31,0,3.57,0,0,1.01,1.24,.77,,85,.03,.03,65.3,0,0,6,0,.1,.27,.3,.07,.114,13.7,.965,.6,4,.34,85.3,15,1.04,29,228,256,74,1,.049,.017,27.6","1 breast~172|½ breast, bone and skin removed~86|1 cup, chopped or diced~140"],
-[20445,"Rice, white, cooked",2,"130,2.69,28.2,.28,.4,.05,.077,.088,.076,,0,.013,0,68.4,0,0,0,0,0,.04,0,.02,.013,.4,.39,.093,3,0,2.1,10,.2,12,43,35,1,.49,.069,.472,7.5","1 cup~158"],
-[11091,"Broccoli, boiled",1,"35,2.38,7.18,.41,3.3,1.39,.079,.04,.17,0,0,.119,0,89.2,0,0,77,64.9,0,1.45,141,.063,.123,.553,.616,.2,108,0,40.1,40,.67,21,67,293,41,.45,.061,.194,1.6","1 cup, chopped~156|1 stalk, medium~180|1 stalk, large~280|1 stalk, small~140|1 spear~37"],
-[4053,"Olive oil",8,"884,0,0,100,0,0,13.8,73,10.5,,0,.761,0,0,0,0,0,0,0,14.4,60.2,0,0,0,0,0,0,0,.3,1,.56,0,0,1,2,0,0,0,0","1 tbsp~13.5|1 cup~216|1 tsp~4.5"],
-[15237,"Salmon, farmed, baked",7,"206,22.1,0,12.4,0,0,2.4,4.18,4.55,,63,.113,2.15,64.8,0,0,69,3.7,13.1,1.14,.1,.34,.135,8.04,1.48,.647,34,2.8,90.5,15,.34,30,252,384,61,.43,.049,.016,41.4","½ fillet~178|1 serving~85"],
-[11367,"Potato, boiled",1,"86,1.71,20,.1,1.8,.89,.026,.002,.043,0,0,.01,0,77.5,0,0,0,7.4,0,.01,2.2,.098,.019,1.31,.509,.269,9,0,13.2,8,.31,20,40,328,5,.27,.167,.14,.3","1 medium~167|½ cup~78|1 large~300|1 small~125"],
-[11457,"Spinach, raw",1,"23,2.86,3.63,.39,2.2,.42,.063,.01,.165,0,0,.138,0,91.4,0,0,469,28.1,0,2.03,483,.078,.189,.724,.065,.195,194,0,19.3,99,2.71,79,49,558,79,.53,.13,.897,1","1 cup~30|1 leaf~10|1 bunch~340|1 package~284"],
-[1256,"Greek yogurt, plain, fat-free",5,"59,10.2,3.6,.39,0,3.24,.117,.053,.012,.006,5,.001,0,85.1,0,0,1,0,0,.01,0,.023,.278,.208,.331,.063,7,.75,15.1,110,.07,11,135,141,36,.52,.017,.009,9.7","1 container~170|1 cup~245"],
-[19296,"Honey",9,"304,.3,82.4,0,.2,82.1,0,0,0,,0,0,0,17.1,0,0,0,.5,0,0,0,0,.038,.121,.068,.024,2,0,2.2,6,.42,2,4,52,4,.22,.036,.08,.8","1 tbsp~21|1 cup~339|1 packet~14"],
-[12061,"Almonds",4,"579,21.2,21.6,49.9,12.5,4.35,3.8,31.6,12.3,.015,0,.003,0,4.41,0,0,0,0,0,25.6,0,.205,1.14,3.62,.471,.137,44,0,52.1,269,3.71,270,481,733,1,3.12,1.03,2.18,4.1","1 handful (23 whole kernels)~28.4|1 cup, whole~143|1 cup, sliced~92|1 cup, slivered~108|1 cup, ground~95"],
-[9003,"Apple, with skin",0,"52,.26,13.8,.17,2.4,10.4,.028,.007,.051,0,0,.009,0,85.6,0,0,3,4.6,0,.18,2.2,.017,.026,.091,.061,.041,3,0,3.4,6,.12,5,11,107,1,.04,.027,.035,0","1 medium~182|1 large~223|1 serving~242|1 small~149|1 cup, quartered or chopped~125"],
-[16070,"Lentils, boiled",3,"116,9.02,20.1,.38,7.9,1.8,.053,.064,.175,0,0,.037,0,69.6,0,0,0,1.5,0,.11,1.7,.169,.073,1.06,.638,.178,181,0,32.7,19,3.33,36,180,369,2,1.27,.251,.494,2.8","1 cup~198|1 tbsp~12.3"],
-[20421,"Pasta, cooked",2,"158,5.8,30.9,.93,1.8,.56,.176,.131,.326,0,0,.024,0,62.1,0,0,0,0,0,.06,0,.02,.02,.4,.112,.049,7,0,6.4,7,.5,18,58,44,1,.51,.1,.322,26.4","1 cup~140|1 plate~220|1 cup penne~107|1 cup rotini~107|1 cup farfalle~107"],
-[6931,"Tomato pasta sauce",12,"50,1.39,7.43,1.61,1.8,4.91,.218,.298,.673,.007,2,.082,0,87.9,0,0,31,2,0,2.4,13.9,.024,.061,3.92,.076,.173,13,0,13.7,26,.73,18,34,320,437,.2,.082,.127,1.4","½ cup~132"],
-[1033,"Parmesan",5,"392,35.8,3.22,25,0,.11,14.8,7.52,.569,,68,.297,0,30,0,0,207,0,.5,.22,1.7,.039,.332,.271,.453,.091,7,1.2,15.4,1180,.82,44,694,92,1180,2.75,.032,.02,22.5","1 tbsp, grated~5|1 portion~28"],
-[19904,"Dark chocolate, 70-85%",9,"598,7.79,45.9,42.6,10.9,24,24.5,12.8,1.26,.03,3,.034,0,1.37,,80,2,,,.59,7.3,.034,.078,1.05,.418,.038,,.28,,73,11.9,228,308,715,20,3.31,1.77,1.95,6.8","1 square~10|1 bar~101"],
-[9200,"Orange",0,"47,.94,11.8,.12,2.4,9.35,.015,.023,.025,0,0,.007,0,86.8,0,0,11,53.2,0,.18,0,.087,.04,.282,.25,.06,30,0,8.4,40,.1,10,14,181,0,.07,.045,.025,.5","1 fruit~131|1 large~184|1 small~96|1 cup, sections~180"],
-[16158,"Hummus",3,"237,7.78,15,17.8,5.5,.62,2.56,5.34,8.81,.019,0,.711,0,57.4,0,0,1,0,0,1.54,22.8,.16,.127,1.02,.346,.146,48,0,,47,2.54,75,181,312,426,1.44,.377,1.16,4.7","1 tbsp~15|1 cup~246"],
-[18042,"Pita bread, wholemeal",2,"262,9.8,55.9,1.71,6.1,2.87,.208,.349,1.06,,0,.052,0,30.6,0,0,0,0,0,.61,1.4,.339,.08,2.84,.831,.265,35,0,26.5,15,3.06,69,180,170,421,1.52,.29,1.74,44","1 pita, large~64|1 pita, small~28"],
-[11124,"Carrot, raw",1,"41,.93,9.58,.24,2.8,4.74,.032,.012,.102,0,0,.002,0,88.3,0,0,835,5.9,0,.66,13.2,.066,.058,.983,.273,.138,19,0,8.8,33,.3,12,35,320,69,.24,.045,.143,.1","1 medium~61|1 large~72|1 small~50|1 strip medium~4|1 cup chopped~128"],
-[15121,"Tuna, canned in water",7,"86,19.4,0,.96,0,0,.211,.107,.277,.002,36,.002,.224,78.1,0,0,17,0,1.2,.33,.2,.03,.084,10.1,.148,.319,4,2.55,29.3,17,1.63,23,139,179,247,.69,.05,.019,70.6","1 serving~85|1 can~165|1 can, drained~315|1 cup, solid or chunks~154"],
-[11205,"Cucumber",1,"15,.65,3.63,.11,.5,1.67,.037,.005,.032,0,0,.005,0,95.2,0,0,5,2.8,0,.03,16.4,.027,.033,.098,.259,.04,7,0,6,16,.28,13,24,147,2,.2,.041,.079,.3","½ cucumber~150|½ cup slices~52|1 cucumber~301"],
-[1019,"Feta",5,"265,14.2,3.88,21.5,0,0,13.3,4.62,.591,,89,.265,0,55.2,0,0,125,0,.4,.18,1.8,.154,.844,.991,.967,.424,32,1.69,15.4,493,.65,19,337,62,1140,2.88,.032,.028,15","1 portion~30|1 cup, crumbled~150|1 wedge~38"],
-[20137,"Quinoa, cooked",2,"120,4.4,21.3,1.92,2.8,.87,.231,.528,1.08,,0,.085,.015,71.6,0,0,0,0,0,.63,0,.107,.11,.412,,.123,42,0,23,17,1.49,64,152,172,7,1.09,.192,.631,2.8","1 cup~185"],
-[14278,"Tea, green",10,"1,.22,0,0,0,0,0,0,0,,0,0,0,99.9,0,12,0,0,0,0,0,.007,.058,.03,,.005,0,0,0,0,.02,1,0,8,1,.01,.004,.184,0","1 cup~245"],
-[9421,"Dates, Medjool",0,"277,1.81,75,.15,6.7,66.5,,,,0,,,,21.3,,,7,0,0,,2.7,.05,.06,1.61,.805,.249,15,,9.9,64,.9,54,62,696,1,.44,.362,.296","1 date, pitted~24"],
-[23565,"Beef mince, 10% fat, cooked",6,"230,28.4,0,12,0,0,4.71,5.03,.428,.359,89,.009,0,58.6,0,0,3,0,0,.12,1.2,.043,.191,6.8,.807,.428,8,2.8,91.4,16,3.08,27,250,433,87,6.84,.099,.013,21.6","1 serving~85"],
-[16145,"Kidney beans, canned, drained",3,"124,7.98,21.5,1.05,5.5,3.8,.181,.029,.193,0,0,.073,0,68.1,0,0,,.2,0,,,.067,.016,.46,,,28,0,,57,1.5,30,121,277,231,.75,.272,.384,1.6","1 can drained solids~266"],
-[11508,"Sweet potato, baked",1,"90,2.01,20.7,.15,3.3,6.48,.052,.002,.092,0,0,.006,0,75.8,0,0,961,19.6,0,.71,2.3,.107,.106,1.49,.884,.286,6,0,13.1,38,.69,27,54,475,36,.32,.161,.497,.2","1 medium~114|1 cup~200|1 large~180|1 small~60"],
-[1015,"Cottage cheese, low-fat",5,"81,10.4,4.76,2.27,0,4,1.24,.516,.083,.067,12,.007,.001,81.2,0,0,68,0,0,.08,0,.02,.251,.103,.524,.057,8,.47,16.3,111,.13,9,150,125,308,.51,.033,.015,11.9","1 serving~113|1 cup (not packed)~226"]
+[213,"Vlokken haver-",2,"366,12.8,59.2,6.2,11.1,.8,1,2.3,2.4,0,0,.08,.04,11.1,0,,0,0,0,.9,3,.3,.02,.3,,.076,22.1,0,,49,3.5,120,380,360,2,2.5,.34,,5,.5","1 portie~40|1 eetlepel~8"],
+[286,"Melk halfvolle",5,"45,3.4,4.7,1.4,0,4.7,.9,.3,0,0,6,.01,0,89.4,0,,15,1,0,0,.7,.04,.18,.1,,.033,6.5,.45,,123,0,12,104,160,42,.41,.01,,1,14.9","1 glas~200|1 beker~250"],
+[151,"Banaan",0,"92,1.1,20,.3,1.9,15.5,.1,0,.1,0,0,.04,0,75.3,0,,5,8,0,.2,.3,.04,.03,.8,,.291,8.6,0,,6,.3,28,28,374,0,.25,.09,,4,2.5","1 banaan~120"],
+[206,"Noten wal- ongezouten",4,"706,15.9,5.1,68.1,4.6,2.9,6.8,12.8,43.8,0,0,6.54,0,4.5,0,,2,0,0,3.1,,.37,.11,1.4,,.417,62.1,0,,117,3.4,196,521,532,0,3.4,1.1,,12,2.5","1 handje~25"],
+[644,"Koffie bereid",10,"1,.2,.1,0,0,.1,0,0,0,0,0,0,0,99,0,45,0,0,0,0,,.01,.01,.4,,0,0,0,,4,.2,6,0,78,1,.01,.01,,0,.4","1 kopje~125|1 beker~200"],
+[246,"Tarwebrood volkoren gem v fijn en grof",2,"235,11.1,39,2.3,6.7,1.9,.5,.7,.9,0,1,.1,0,38.8,0,,0,0,0,.2,,.12,.08,1.8,,.115,38.7,0,,35,2,66,199,255,383,1.41,.22,,5,60.6","1 snee~35"],
+[879,"Boter gezouten",8,"737,.7,1.1,81.2,0,1.1,53.6,18.2,2.4,2,221,.45,.08,15.4,0,,874,0,.3,2.8,29.9,.01,.03,0,,0,0,.3,,17,.1,2,23,27,400,.09,.01,,1,1.5","voor 1 snee~5|1 eetlepel~15"],
+[1809,"Kaas 45+",5,"357,25.4,0,27.3,0,0,17.8,5.8,.8,.7,71,.35,0,42,0,,185,0,.3,1,,.03,.23,.1,,.05,23.4,1.4,,830,.4,23,555,81,720,4.6,.04,,12,18","1 plak~20|1 blokje~10"],
+[875,"Appel m schil gem",0,"56,.3,12,.2,2,10.4,0,0,.1,0,0,.02,0,85.2,0,,2,5,0,.3,3,.01,.01,.2,,.034,0,0,,4,.1,5,11,123,1,.08,.03,,0,2.5","1 appel~150"],
+[1502,"Yoghurt halfvolle",5,"50,4.2,4.3,1.5,0,4.3,.9,.3,0,0,4,.01,0,90,0,,16,2,0,0,.7,.03,.2,.1,,.03,9,.39,,139,.1,12,88,142,51,.45,.01,,1,14.9","1 schaaltje~150|1 eetlepel~15"],
+[152,"Bessen blauwe",0,"52,.7,11,0,2.4,10,0,0,0,0,0,0,0,85.6,0,,4,10,0,.6,19.3,.02,.03,.3,,.05,6,0,,5,.3,5,12,85,1,.2,.08,,0","1 handje~75"],
+[872,"Zonnebloempitten",4,"647,18,13,56.5,7.4,0,6,15.9,32.2,0,0,.06,0,5,0,,1,0,0,37.8,,1.62,.17,4.1,,1.3,151,0,,79,4.9,363,640,660,62,5.4,2.27,,49,5","1 eetlepel~10"],
+[645,"Thee bereid",10,"0,0,0,0,0,0,0,0,0,0,0,0,0,99.9,0,20,0,0,0,0,,0,0,0,,.018,3,0,,5,0,1,2,8,2,.01,.01,,0,.4","1 kopje~150|1 mok~250"],
+[2654,"Kipfilet (vleeswaar)",6,"125,17.5,3.4,4.4,0,1,1.5,1.1,.9,.1,,.08,0,71.6,0,,18,0,.2,1.1,,.07,.1,10.3,,.421,2,.29,,7,.7,24,256,255,932,1.77,.03,,18,8","1 plak~15"],
+[60,"Tomaat gewoon rauw",1,"20,.7,2.9,.4,1.3,2.9,.1,0,.2,0,0,.02,0,95.4,0,,39,15,0,.7,6,.03,.01,.5,,.077,15.7,0,,11,.3,8,23,246,2,.15,.05,,0,2.5","1 tomaat~100"],
+[27,"Komkommer z schil rauw",1,"15,.6,2.5,.2,.3,1.7,.1,0,.1,0,0,.04,0,96.1,0,,6,1,0,0,2,.01,.01,.2,,.026,6,0,,22,.4,10,25,145,2,.22,.02,,0,3","1 komkommer~350|1 plak~5"],
+[2350,"Meergranenbrood gem v wit en bruin m zaden",2,"261,12.3,39.1,4.8,6.2,2.1,.7,1.2,2.1,0,1,.42,0,35.4,0,,0,0,0,.1,,.12,.07,1.7,,.089,37.9,0,,46,1.8,56,168,217,403,1.24,.24,,6,55.5","1 snee~40"],
+[3207,"Hummus naturel",12,"320,7.7,11.3,25.8,5.4,.8,4.2,13,7.4,0,0,.07,0,48,0,,1,2,0,3.5,3,.07,.04,.8,,.107,30.2,0,,29,2,62,116,130,476,1.17,.31,,6,.8","1 eetlepel~20"],
+[884,"Paprika rode rauw",1,"25,.8,4.3,.1,1.8,4.3,0,0,.1,0,0,.03,0,91.6,0,,70,150,0,3.1,4.9,.04,.07,1,,.288,41.4,0,,7,.4,12,32,299,1,.32,.05,,0,1","1 paprika~150"],
+[455,"Pindakaas",12,"654,22.5,10,56.4,8,5.2,8.9,30.3,13.6,0,0,.73,.1,.6,0,,0,0,0,12.4,16,.13,.1,6.2,,.02,81,0,,45,1.8,145,318,575,248,2.6,.66,,9,0","voor 1 snee~15|1 eetlepel~15"],
+[1392,"Kipfilet bereid",6,"158,30.9,0,3.8,0,0,1.4,1,.8,.1,89,.09,0,64.2,0,,18,0,.2,1.1,,.08,.08,10.3,,.672,2,.29,,7,.7,35,335,419,53,.74,.03,,18,8","1 filet~120"],
+[658,"Rijst witte gekookt",2,"146,3.2,32.2,.3,.7,0,.1,.1,.1,0,0,0,0,63.4,0,,0,0,0,0,,.02,.01,.6,,.019,5.4,0,,12,.2,9,42,25,4,.75,.08,,1,5","1 opscheplepel~50|1 portie~180"],
+[920,"Broccoli gekookt",1,"27,3.9,.8,.3,2.7,0,.1,0,.2,0,0,.14,0,91.4,0,,58,38,0,2.5,156,.05,.07,.5,,.077,68.7,0,,33,.9,19,97,399,5,.62,.06,,0,2","1 opscheplepel~50|1 portie~150"],
+[601,"Olie olijf-",8,"900,0,0,100,0,0,14.9,72.2,8.7,.1,0,.58,0,0,0,,2,0,0,5.1,53.7,0,0,0,,0,0,0,,0,0,0,0,0,0,0,.01,,0","1 eetlepel~10|1 theelepel~4"],
+[1610,"Zalm kweek- bereid in magnetron z toev",7,"220,25.2,0,13.2,0,0,2.7,6.2,3.3,0,54,.12,2.07,61.7,0,,12,2,4.6,4.1,,.28,.09,8.8,,.402,6.8,3.99,,12,.3,34,347,455,53,.47,.03,,22,8","1 moot~110"],
+[982,"Aardappelen z schil gekookt gem",1,"83,1.9,17.4,.3,1.6,.2,.1,0,.2,0,0,.09,0,78,0,,0,9,0,.1,,.06,.01,1.1,,.187,17.6,0,,9,.5,19,41,344,4,.33,.08,,0,2.5","1 aardappel~70|1 opscheplepel~60"],
+[951,"Bonen sperzie- gekookt",1,"25,1.8,2.2,.4,2.9,1.2,.1,.1,.1,0,0,.06,0,92.1,0,,26,1,0,.3,16,.06,.08,.5,,.071,50.7,0,,54,.8,27,42,265,2,.37,.08,,0,3","1 portie~150"],
+[1540,"Gehakt runder- rul gebakken",6,"331,30.4,.3,23.1,0,.3,6.6,8.6,5.8,.4,85,.29,0,45.1,0,,112,6,1.9,4.2,,.04,.21,5.7,,.23,9,2.96,,15,3.2,32,268,511,182,6.96,.1,,12,2.9","1 portie~80"],
+[659,"Pasta witte gem gekookt",2,"142,5.1,27.7,.9,1.4,.7,.1,.1,.3,0,0,.02,0,64.7,0,,1,0,0,.2,.1,.03,.03,1,,.018,4.5,0,,16,.7,19,74,48,4,.64,.12,,1,1","1 opscheplepel~50|1 portie~200"],
+[2293,"Tomaat in blik",1,"24,1.1,3.7,.4,.7,3.6,.1,.1,.2,0,0,.02,0,94.1,0,,35,11,0,1.2,2.6,.04,.02,.6,,.078,21.9,0,,11,.5,9,21,224,20,.17,.04,,0,3","1 blik~400"],
+[63,"Ui rauw",1,"37,1.3,6.3,.2,2.7,4.5,.1,0,0,0,0,0,0,89.1,0,,0,5,0,.1,.4,.04,.02,.2,,.121,23.7,0,,29,.3,9,33,185,4,.29,.06,,1,3","1 ui~80"],
+[5519,"Tofu onbereid",3,"119,12.4,1.5,6.6,2,.5,.8,1.4,3.8,0,0,.45,0,76.5,0,,0,0,.1,.7,12.7,.02,.01,.1,,.028,25.1,0,,100,2.4,100,210,140,15,1.3,.24,,2,2.5","1 blok~200"],
+[2158,"Couscous gekookt",2,"121,4,24,.7,1.2,.7,.2,.1,.1,0,0,0,0,70,0,,0,0,0,0,.1,.09,.02,.9,,.05,9.3,0,,13,.7,20,79,96,2,.6,.13,,2,.3","1 portie~150"],
+[432,"Chocolade puur",9,"531,6.5,46.7,33.7,7.2,41.7,20.5,10.7,1.1,0,3,.07,0,1.2,0,60,9,1,0,1.3,2.3,.07,.09,.8,,.018,15,.29,,50,3.2,89,150,400,10,1.3,1.1,,4,2.5","1 blokje~5|1 reep~100"],
+[303,"IJs room/vanille- gem",5,"216,2.9,25.3,11.3,.5,20.1,8,2,.3,.1,33,.03,0,60.1,0,,118,0,0,.5,.7,.02,.23,.1,,.036,4.7,.41,,94,.1,11,79,165,49,.26,.01,,2,20.6","1 bol~50"],
+[1932,"Sap sinaasappel- m vruchtvlees",10,"42,.7,8.7,0,.4,8.7,0,0,0,0,0,0,0,89.1,0,,1,24,0,.2,,.07,.03,.2,,.08,25,0,,8,.1,11,17,192,0,.08,.03,,0,1.1","1 glas~200"]
 ];
 const STANDALONE = true;   /* the offline copy for the home screen */
 
@@ -1465,7 +1466,7 @@ function importData(o) {
 /* ------------------------------------------------------------------ food database (foods.json beside the page) */
 const FoodDB = { state: 'loading', items: [], byId: new Map(), staples: [] };
 function foodItem(r) {
-  return { id: r[0], n: r[1], g: r[2], v: r[3], ps: r[4] || '', ml: +r[5] || 0, alias: r[6] || '', staple: r.length >= 7, low: null };
+  return { id: r[0], n: r[1], g: r[2], v: r[3], ps: r[4] || '', ml: +r[5] || 0, alias: r[6] || '', eng: r[6] ? String(r[6]).split(' / ').pop() : '', staple: !!r[7], caf: !!r[8], low: null };
 }
 function setFoods(records) {
   FoodDB.items = records.map(foodItem);
@@ -1484,7 +1485,7 @@ async function loadFoodDB() {
     FoodDB.state = 'ready';
   } catch (e) {
     /* keep the handful of built-in foods searchable so logging still works */
-    if (!FoodDB.items.length) { setFoods(DEMO_FOODS.map(r => r.concat([0, r[1]]))); }
+    if (!FoodDB.items.length) { setFoods(DEMO_FOODS.map(r => r.concat([0, '', 1]))); }
     FoodDB.state = 'failed';
   }
 }
@@ -1626,22 +1627,22 @@ function buildDemo(today) {
   const jig = (g, f) => Math.round(g * (1 + (rnd() - 0.5) * (f || 0.2)) / 5) * 5;
   const food = (m, id, g) => { const r = F[id]; return { k: uid(), m, id, n: r[1], g, q: g, u: 'g', ug: 1, v: r[3] }; };
   const B = [
-    [[8120, 50], [1174, 250], [9040, 118], [12155, 15], [14209, 240]],
-    [[18075, 64], [1129, 100], [9037, 70], [11529, 80], [14209, 240]],
-    [[1256, 200], [9050, 100], [19296, 10], [12061, 20], [14278, 245]],
+    [[213, 50], [286, 250], [151, 120], [206, 15], [644, 250]],
+    [[246, 70], [879, 10], [1809, 40], [875, 150], [644, 250]],
+    [[1502, 200], [152, 100], [872, 10], [213, 30], [645, 250]],
   ];
   const L = [
-    [[5064, 150], [20445, 200], [11091, 150], [4053, 10]],
-    [[16070, 250], [18042, 64], [16158, 45], [11205, 100], [11529, 100], [1019, 30]],
-    [[15121, 120], [20137, 185], [11457, 60], [4053, 10], [1019, 30], [9200, 131]],
+    [[246, 105], [879, 10], [2654, 45], [60, 100], [27, 80]],
+    [[2350, 80], [3207, 40], [884, 100], [1809, 40], [286, 250]],
+    [[246, 70], [455, 30], [151, 120], [286, 250]],
   ];
   const D = [
-    [[15237, 150], [11367, 250], [11457, 80], [4053, 8]],
-    [[20421, 280], [6931, 180], [23565, 100], [1033, 10]],
-    [[23565, 120], [16145, 150], [20445, 180], [11529, 100]],
-    [[5064, 140], [11508, 200], [11091, 150], [4053, 8]],
+    [[1392, 130], [658, 180], [920, 150], [601, 10]],
+    [[1610, 125], [982, 210], [951, 150], [601, 8]],
+    [[1540, 100], [659, 200], [2293, 200], [63, 60]],
+    [[5519, 150], [2158, 150], [884, 150], [601, 10]],
   ];
-  const S = [[[9003, 182]], [[19904, 20]], [[9421, 48]], [[1015, 150]], [[11124, 100], [16158, 30]], [[12061, 28]], [[9200, 131]]];
+  const S = [[[875, 150]], [[432, 20]], [[206, 25]], [[1502, 150]], [[27, 100], [3207, 40]], [[303, 100]], [[1932, 200]]];
   const profile = { sex: 'm', by: +today.slice(0, 4) - 34, cm: 178, kg: 81.5, act: 'light', goal: 'lose', rate: 0.25, pkg: 1.6, fatPct: 30, exAdd: true };
   const days = {};
   const N = 28;
@@ -2001,7 +2002,7 @@ function factsLabel(c, full) {
     } else {
       kids.push(h('p', { class: 'cap', style: { padding: '6px 0 4px' } }, 'Log food to see your vitamins and minerals here.'));
     }
-    kids.push(h('button', { class: 'linkrow', type: 'button', on: { click: () => go('food', 'nutrients') } }, 'All 23 vitamins and minerals', icon('right', 16)));
+    kids.push(h('button', { class: 'linkrow', type: 'button', on: { click: () => go('food', 'nutrients') } }, 'All ' + MICROS.length + ' vitamins and minerals', icon('right', 16)));
   }
   return h('section', { class: 'facts', 'aria-label': full ? 'Nutrition facts for the day' : 'Day facts' }, kids);
 }
@@ -2151,11 +2152,12 @@ PANELS.food = c => [
     h('button', { class: 'searchbtn', type: 'button', on: { click: () => openFoodSheet(defaultMeal(c)) } }, icon('search', 18),
       FoodDB.state === 'ready' ? 'Search ' + num(FoodDB.items.length) + ' foods' : 'Search foods'),
     h('div', { class: 'two' },
-      Cap.ask ? h('button', { class: 'btn onsurf sm', type: 'button', on: { click: () => openDescribeSheet(defaultMeal(c)) } }, icon('spark', 17), 'Describe or photo') : null,
+      Cap.ask ? h('button', { class: 'btn onsurf sm', type: 'button', on: { click: () => openDescribeSheet(defaultMeal(c)) } }, icon('spark', 17), 'Describe or photo')
+        : STANDALONE ? h('button', { class: 'btn onsurf sm', type: 'button', on: { click: () => { go('profile'); toast('Add your Claude API key to use photos'); setTimeout(() => { const el = document.getElementById('apiKey'); if (el) el.scrollIntoView({ block: 'center' }); }, 300); } } }, icon('spark', 17), 'Describe or photo') : null,
       h('button', { class: 'btn onsurf sm', type: 'button', on: { click: () => openMyFoodsSheet(defaultMeal(c)) } }, 'My foods'))),
   MEALS.map((n, mi) => mealSection(c, mi)),
   h('div', { id: 'nutrients', style: { 'scroll-margin-top': 'calc(var(--toph, 120px) + 10px)' } }, factsLabel(c, true)),
-  cap('Food values come from the USDA FoodData Central database. US bread, flour and cereals are often fortified, so folate, iron and B vitamins can read higher than for European products. Iodine is not in the data.'),
+  cap(NEVO_REF + '. Portion sizes and caffeine for coffee, tea, cola and energy drinks are our own additions.'),
 ];
 
 /* ------------------------------------------------------------------ Exercise */
@@ -2375,8 +2377,9 @@ PANELS.profile = () => {
         : 'Your log is saved in this browser on this device only. Export a backup now and then.'),
     ]));
   }
+  if (STANDALONE) out.push(apiSection());
   out.push(section('About the numbers', h('div', { class: 'group prose' },
-    h('p', null, h('b', null, 'Food: '), 'USDA FoodData Central, SR Legacy release, about 6,300 foods with 39 nutrients each. Your own foods and Claude’s estimates are marked.'),
+    h('p', null, h('b', null, 'Food: '), NEVO_REF + ' (Dutch food composition database), about 2,270 foods with 36 nutrients each, including iodine. Baby and medical nutrition are left out. Our own additions: household portions, search names, and caffeine for coffee, tea, cola and energy drinks (NEVO has no caffeine). Your own foods and Claude’s estimates are marked.'),
     h('p', null, h('b', null, 'Targets: '), 'Dietary Reference Intakes (US National Academies and Health Canada) for adults; EPA + DHA uses the European 250 mg value. Saturated fat is limited to 10% of energy, sodium to 2,300 mg and caffeine to 400 mg.'),
     h('p', null, h('b', null, 'Exercise: '), '2024 Adult Compendium of Physical Activities. Active minutes follow the World Health Organization guideline of 150 to 300 minutes a week.'),
     h('p', null, 'The logbook is a record and a guide, not a medical device. Talk to a doctor before large changes to diet or training, and about any reading that worries you.'))));
@@ -2951,7 +2954,7 @@ function openFoodDetail(it, o) {
   };
   const body = [
     h('div', { style: { 'text-align': 'center' } }, h('h3', { style: { 'font-size': '24px', 'font-weight': '800', 'letter-spacing': '-.025em', 'line-height': '1.12' } }, it.n),
-      it.alias && it.alias !== it.n ? h('p', { class: 'cap', style: { 'margin-top': '4px' } }, 'USDA: ' + it.alias) : it.custom ? h('p', { class: 'cap', style: { 'margin-top': '4px' } }, it.src === 'ai' ? 'Estimated by Claude' : 'Your own food') : null),
+      !it.custom && it.g >= 0 ? h('p', { class: 'cap', style: { 'margin-top': '4px' } }, (it.eng && it.eng !== it.n ? it.eng + '. ' : '') + NEVO_REF + (it.caf ? '. Caffeine is our own estimate.' : '.')) : it.custom ? h('p', { class: 'cap', style: { 'margin-top': '4px' } }, it.src === 'ai' ? 'Estimated by Claude' : 'Your own food') : null),
     h('div', { class: 'amount' },
       h('button', { class: 'rbtn', type: 'button', 'aria-label': 'Less', on: { click: () => stepBy(-1) } }, icon('minus', 20)), qEl,
       h('button', { class: 'rbtn', type: 'button', 'aria-label': 'More', on: { click: () => stepBy(1) } }, icon('plus', 20))),
@@ -3163,8 +3166,134 @@ function openActivityEntry(date, k) {
   openActivityForm(ACT_BY_ID[e.a] || null, e);
 }
 
+/* ------------------------------------------------------------------ Claude through the person's own API key (home-screen copy only)
+   The offline copy cannot use the Claude app, so photo and meal recognition call the Claude API directly with a key the
+   person pastes in Profile. The key is kept in this browser's storage on this device, apart from the log, and never exported. */
+const API_KEY_LS = 'health-logbook:api-key';
+const API_MODEL = 'claude-haiku-5-5';   /* fastest and cheapest Claude model */
+const API_URL = 'https://api.anthropic.com/v1/messages';
+
+function apiKeyGet() { try { return localStorage.getItem(API_KEY_LS) || ''; } catch (e) { return ''; } }
+function apiKeySet(k) {
+  try { if (k) localStorage.setItem(API_KEY_LS, k); else localStorage.removeItem(API_KEY_LS); } catch (e) { /* storage refused */ }
+  apiConnect();
+}
+function apiConnect() {
+  const k = apiKeyGet();
+  Cap.ask = k ? makeApiAsk(k) : null;
+  Cap.images = !!k;
+  Cap.imgTypes = k ? ['image/*'] : null;
+  schedule();
+}
+
+/* A photo from the camera is several megabytes; Claude reads ~1100 px just as well and it uploads in a moment. */
+async function apiImage(file) {
+  let src = null, w = 0, hgt = 0;
+  try { src = await createImageBitmap(file); w = src.width; hgt = src.height; }
+  catch (e) {
+    const url = URL.createObjectURL(file);
+    src = await new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => bad({ code: 'image_rejected' }); im.src = url; });
+    w = src.naturalWidth; hgt = src.naturalHeight;
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  if (!w || !hgt) throw { code: 'image_rejected' };
+  const sc = Math.min(1, 1092 / Math.max(w, hgt));
+  const cv = document.createElement('canvas');
+  cv.width = Math.max(1, Math.round(w * sc)); cv.height = Math.max(1, Math.round(hgt * sc));
+  cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
+  const data = cv.toDataURL('image/jpeg', 0.85).split(',')[1];
+  if (!data) throw { code: 'image_rejected' };
+  return { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } };
+}
+
+async function apiCall(key, prompt, opts, maxTokens) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw { code: 'offline' };
+  const content = [];
+  for (const f of (opts.images || [])) content.push(await apiImage(f));
+  content.push({ type: 'text', text: prompt });
+  let res;
+  try {
+    res = await fetch(API_URL, {
+      method: 'POST', signal: opts.signal,
+      headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model: API_MODEL, max_tokens: maxTokens, messages: [{ role: 'user', content }] }),
+    });
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw { code: 'cancelled' };
+    throw { code: 'offline' };
+  }
+  let body = null;
+  try { body = await res.json(); } catch (e) { /* no body */ }
+  if (!res.ok) {
+    const msg = String((body && body.error && body.error.message) || '').toLowerCase();
+    if (res.status === 401 || res.status === 403) throw { code: 'bad_key' };
+    if (/credit|billing|balance/.test(msg)) throw { code: 'no_credit' };
+    if (res.status === 429) throw { code: 'rate_limited' };
+    if (res.status === 413 || /too large|too long/.test(msg)) throw { code: 'prompt_too_large' };
+    if (/image/.test(msg)) throw { code: 'image_rejected' };
+    if (res.status >= 500) throw { code: 'overloaded' };
+    throw { code: 'api_error', reason: msg.slice(0, 160) };
+  }
+  if (body && body.stop_reason === 'refusal') throw { code: 'refused' };
+  const text = ((body && body.content) || []).filter(b => b && b.type === 'text').map(b => b.text).join('').trim();
+  if (!text) throw { code: 'empty_completion' };
+  return text;
+}
+function parseJsonLoose(text) {
+  let t = String(text).replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+  const a = t.search(/[\[{]/), b = Math.max(t.lastIndexOf(']'), t.lastIndexOf('}'));
+  if (a < 0 || b < a) throw { code: 'invalid_json' };
+  try { return JSON.parse(t.slice(a, b + 1)); } catch (e) { throw { code: 'invalid_json' }; }
+}
+function makeApiAsk(key) {
+  const ask = async (prompt, opts) => {
+    const o = opts || {};
+    const text = await apiCall(key, prompt, o, 1200);
+    if (o.onText) o.onText({ text });
+    return { text };
+  };
+  ask.json = async (prompt, opts) => parseJsonLoose(await apiCall(key, prompt + '\n\nReply with the JSON only.', opts || {}, 2500));
+  ask.limits = () => ({ images: { mediaTypes: ['image/*'] } });
+  return ask;
+}
+
+/* Profile section: paste, test or remove the key */
+function apiSection() {
+  const k = apiKeyGet();
+  if (k) {
+    const test = async () => {
+      toast('Testing the key…');
+      try { await Cap.ask('Reply with the single word OK.', {}); toast('The key works'); }
+      catch (e) { toast(askError(e) || 'The test was stopped'); }
+    };
+    return section('Photo recognition', [
+      h('div', { class: 'group' },
+        h('div', { class: 'cell' }, h('span', { class: 't' }, h('b', null, 'API key added'), h('small', null, k.slice(0, 10) + '…' + k.slice(-4))), icon('check', 18)),
+        h('button', { class: 'cell', type: 'button', on: { click: test } }, h('span', { class: 't' }, h('b', null, 'Test the key')), icon('spark', 18)),
+        h('button', { class: 'cell', type: 'button', style: { color: 'var(--crit-ink)' }, on: { click: () => { apiKeySet(''); toast('API key removed'); } } },
+          h('span', { class: 't' }, h('b', null, 'Remove the key')), icon('trash', 18))),
+      cap('Photos and meal descriptions are read by ' + 'Claude Haiku 5.5 through your own key. This needs an internet connection; everything else works offline. The key stays on this iPhone and is not included in exports.'),
+    ]);
+  }
+  const inp = h('input', { class: 'in', id: 'apiKey', type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
+    placeholder: 'sk-ant-…', 'aria-label': 'Claude API key', enterkeyhint: 'done' });
+  const save = () => {
+    const v = String(inp.value || '').trim();
+    if (!/^sk-ant-[\w-]{20,}$/.test(v)) { toast('That does not look like a Claude API key. It starts with sk-ant-'); return; }
+    apiKeySet(v); toast('API key added');
+  };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+  return section('Photo recognition', [
+    h('div', { class: 'group', style: { padding: '12px', display: 'grid', gap: '10px' } }, inp,
+      h('button', { class: 'btn wide', type: 'button', on: { click: save } }, 'Add API key')),
+    cap('Paste an API key from platform.claude.com (API keys). Photos and meal descriptions are then read by Claude Haiku 5.5. With a Max plan the monthly API credit covers this; a photo costs a fraction of a cent. The key stays on this iPhone.'),
+  ]);
+}
+
 /* ------------------------------------------------------------------ optional page capabilities: asking Claude, saving files */
 function initCaps() {
+  if (STANDALONE) { apiConnect(); return; }
   const c = typeof window !== 'undefined' ? window.claude : null;
   if (!c || typeof c.use !== 'function') return;
   Promise.resolve(c.use('sample')).then(s => {
@@ -3187,6 +3316,11 @@ function askError(e) {
   if (code === 'refused') return 'Claude declined this request. Try describing it differently.';
   if (code === 'invalid_json' || code === 'empty_completion') return 'Claude’s answer could not be read. Try again, or describe the meal more simply.';
   if (code === 'image_rejected' || code === 'images_unavailable') return 'That photo could not be used. Try another one, or describe the meal in words.';
+  if (code === 'bad_key') return 'The API key was not accepted. Check or replace it in Profile.';
+  if (code === 'no_credit') return 'Your API credit is used up. The monthly credit refills with your next billing period, or top up in the Claude Console.';
+  if (code === 'offline') return 'Recognising food needs an internet connection. Everything else works offline.';
+  if (code === 'overloaded') return 'Claude is busy right now. Try again in a moment.';
+  if (code === 'api_error') return 'Claude could not handle that request' + (e.reason ? ': ' + e.reason : '.');
   if (code === 'prompt_too_large') return 'That is too much text at once. Shorten it and try again.';
   return 'The answer was interrupted. Try again.';
 }
@@ -3274,9 +3408,9 @@ function parsePrompt(text, hasPhoto) {
   return [
     'You turn a description' + (hasPhoto ? ' and a photo' : '') + ' of what someone ate or drank into single foods for a food diary.',
     'Reply with only a JSON array and no other text. Each element is an object with:',
-    '"name": a short plain name of the food as eaten;',
+    '"name": a short plain Dutch name of the food as eaten, for example "Volkorenbrood" or "Gebakken ei";',
     '"grams": the weight eaten in grams as a number (for drinks, one millilitre counts as one gram);',
-    '"search": two or three search phrases in the naming style of the USDA food composition database, most specific first, for example "Egg, whole, cooked, fried" or "Bread, whole-wheat, commercially prepared, toasted";',
+    '"search": two or three search phrases in Dutch, in the naming style of the Dutch NEVO food composition table, most specific first, for example "Ei kippen- gebakken", "Tarwebrood volkoren", "Kipfilet bereid", "Rijst witte gekookt" or "Kaas 48+";',
     '"kcal100": your estimate of kcal per 100 g as a number.',
     'Split a dish into its main ingredients when the dish is not a standard database food (a sandwich becomes bread, filling and spread). Keep standard dishes whole (pizza, lasagne, hummus). ' +
     'Include cooking fat when it was clearly used. When no amount is given, use a typical European portion. At most 12 elements. If nothing edible is described, reply [].',
@@ -3302,7 +3436,7 @@ function matchFood(x) {
       seenId.add(it.id); cands.push(it);
     }
   };
-  const phrases = (Array.isArray(x.search) ? x.search : []).concat([x.name]).map(s => String(s || '').replace(/[^\w\s,%'-]/g, ' ').trim()).filter(Boolean).slice(0, 4);
+  const phrases = (Array.isArray(x.search) ? x.search : []).concat([x.name]).map(s => String(s || '').replace(/[^\p{L}\p{N}\s,%'+-]/gu, ' ').trim()).filter(Boolean).slice(0, 4);
   for (const ph of phrases) {
     const toks = ph.split(/[\s,]+/).filter(Boolean);
     tryQ(toks.slice(0, 6).join(' '));
